@@ -1,0 +1,79 @@
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+
+namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
+
+/// <summary>
+/// The calls the plugin makes to one CyberPanel server, in the plugin's own terms. A clear refusal of the panel comes back
+/// as a refused result. A failure that leaves the outcome unknown (the panel could not be reached, answered a server
+/// error, answered something that is not its API or something the plugin does not recognise) is an exception, and so is a
+/// credential the panel does not accept (<see cref="Domain.Exceptions.CyberPanelAccessRejectedException"/>).
+/// </summary>
+public interface ICyberPanelApi
+{
+    /// <summary>Gets the address of the panel's login page: a plain address that carries no session or token.</summary>
+    string ControlPanelUrl { get; }
+
+    /// <summary>Asks the panel whether it accepts the credentials, without changing anything.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the panel accepted the credentials.</returns>
+    /// <exception cref="Domain.Exceptions.CyberPanelAccessRejectedException">The panel did not accept the credentials.</exception>
+    Task VerifyConnectionAsync(CancellationToken ct);
+
+    /// <summary>Lists every website the panel holds.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The websites, or a refusal.</returns>
+    Task<CyberPanelResult<IReadOnlyList<CyberPanelWebsite>>> ListWebsitesAsync(CancellationToken ct);
+
+    /// <summary>Lists the names of the packages the credentials may create websites on.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The package names, or a refusal.</returns>
+    Task<CyberPanelResult<IReadOnlyList<string>>> ListPackagesAsync(CancellationToken ct);
+
+    /// <summary>Looks up one panel user.</summary>
+    /// <param name="username">The user name.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The user, or <see langword="null"/> when the panel holds none under that name.</returns>
+    Task<CyberPanelUser?> FindUserAsync(string username, CancellationToken ct);
+
+    /// <summary>
+    /// Asks the panel to create a website and, when the owner does not exist yet, the owner. The panel finishes the website
+    /// in the background, so an accepted answer means the work started, not that it is done.
+    /// </summary>
+    /// <param name="site">The website to create.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the panel refused.</returns>
+    Task<CyberPanelResult> CreateWebsiteAsync(CyberPanelNewSite site, CancellationToken ct);
+
+    /// <summary>Suspends or activates a website. The call states the wanted state, so a repeat changes nothing.</summary>
+    /// <param name="domain">The domain of the website.</param>
+    /// <param name="suspended"><see langword="true"/> to suspend the website, <see langword="false"/> to activate it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the panel refused.</returns>
+    Task<CyberPanelResult> SetWebsiteSuspendedAsync(string domain, bool suspended, CancellationToken ct);
+
+    /// <summary>Deletes a website and its data.</summary>
+    /// <param name="domain">The domain of the website.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the panel refused.</returns>
+    Task<CyberPanelResult> DeleteWebsiteAsync(string domain, CancellationToken ct);
+
+    /// <summary>Deletes a panel user.</summary>
+    /// <param name="username">The user name.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the panel refused.</returns>
+    Task<CyberPanelResult> DeleteUserAsync(string username, CancellationToken ct);
+
+    /// <summary>Moves a website to another package.</summary>
+    /// <param name="domain">The domain of the website.</param>
+    /// <param name="packageName">The package to move to, as the panel names it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the panel refused.</returns>
+    Task<CyberPanelResult> ChangePackageAsync(string domain, string packageName, CancellationToken ct);
+
+    /// <summary>Sets the password of a panel user.</summary>
+    /// <param name="username">The user name.</param>
+    /// <param name="password">The new password. Secret.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the panel refused.</returns>
+    Task<CyberPanelResult> ChangePasswordAsync(string username, string password, CancellationToken ct);
+}
