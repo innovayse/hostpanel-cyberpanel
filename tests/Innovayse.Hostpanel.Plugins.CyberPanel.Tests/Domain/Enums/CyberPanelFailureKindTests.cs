@@ -5,29 +5,29 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Domain.Enums;
 /// <summary>The kinds of failure of a call to the panel, whose numbers are written down and never change.</summary>
 public sealed class CyberPanelFailureKindTests
 {
-    /// <summary>Each kind keeps its number, so a renumbered or reordered declaration is caught here.</summary>
-    /// <param name="kind">The kind.</param>
-    /// <param name="value">The number the kind has had since the first release.</param>
-    [Theory]
-    [InlineData(CyberPanelFailureKind.UnexpectedStatus, 1)]
-    [InlineData(CyberPanelFailureKind.CredentialsRejected, 2)]
-    [InlineData(CyberPanelFailureKind.AccessDenied, 3)]
-    [InlineData(CyberPanelFailureKind.ResponseTooLarge, 4)]
-    [InlineData(CyberPanelFailureKind.TimedOut, 5)]
-    [InlineData(CyberPanelFailureKind.MalformedAnswer, 6)]
-    [InlineData(CyberPanelFailureKind.UnrecognisedRefusal, 7)]
-    [InlineData(CyberPanelFailureKind.StillRunning, 8)]
-    [InlineData(CyberPanelFailureKind.TransportFailed, 9)]
-    [InlineData(CyberPanelFailureKind.UnexpectedHost, 10)]
-    public void Kind_KeepsItsWrittenDownNumber(CyberPanelFailureKind kind, int value)
-    {
-        Assert.Equal(value, (int)kind);
-    }
-
-    /// <summary>No kind is added without its number being written down in this test.</summary>
+    /// <summary>
+    /// Every kind keeps its number and no kind is added without being written down here, so a renumbered, reordered
+    /// or new declaration is caught.
+    /// </summary>
     [Fact]
-    public void Kinds_AreExactlyTheTenWrittenDown()
+    public void Kinds_KeepTheirWrittenDownNumbers()
     {
-        Assert.Equal(10, Enum.GetValues<CyberPanelFailureKind>().Length);
+        var written = new Dictionary<CyberPanelFailureKind, int>
+        {
+            [CyberPanelFailureKind.UnexpectedStatus] = 1,
+            [CyberPanelFailureKind.CredentialsRejected] = 2,
+            [CyberPanelFailureKind.AccessDenied] = 3,
+            [CyberPanelFailureKind.ResponseTooLarge] = 4,
+            [CyberPanelFailureKind.TimedOut] = 5,
+            [CyberPanelFailureKind.MalformedAnswer] = 6,
+            [CyberPanelFailureKind.UnrecognisedRefusal] = 7,
+            [CyberPanelFailureKind.StillRunning] = 8,
+            [CyberPanelFailureKind.TransportFailed] = 9,
+            [CyberPanelFailureKind.UnexpectedHost] = 10,
+        };
+
+        var declared = Enum.GetValues<CyberPanelFailureKind>().ToDictionary(kind => kind, kind => (int)kind);
+
+        Assert.Equal(written, declared);
     }
 }
