@@ -7,7 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// line when it creates the website, so only a plain address passes: it never reaches the panel in a form the panel
 /// would misread.
 /// </summary>
-public static class CyberPanelEmails
+internal static class CyberPanelEmails
 {
     /// <summary>The most characters an address may have.</summary>
     public const int MaxLength = 254;

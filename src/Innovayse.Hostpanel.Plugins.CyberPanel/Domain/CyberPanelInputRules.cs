@@ -10,7 +10,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// refused before anything is built or sent. Beyond that the panel's own naming rules apply and the plugin does not
 /// repeat them.
 /// </summary>
-public static class CyberPanelInputRules
+internal static class CyberPanelInputRules
 {
     /// <summary>The first non-character at the end of the Basic Multilingual Plane.</summary>
     private const char NonCharacterFffe = '\uFFFE';

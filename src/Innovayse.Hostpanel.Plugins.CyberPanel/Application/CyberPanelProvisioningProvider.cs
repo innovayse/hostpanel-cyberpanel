@@ -74,6 +74,11 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// An existing user without a website is taken as a create that was started and not finished, and the website is
+    /// created for it. The panel offers no way to tell that user from one of another customer, so the host must never
+    /// give one user name to two customers.
+    /// </remarks>
     public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
     {
         if (InputRefusal(context) is { } invalid)

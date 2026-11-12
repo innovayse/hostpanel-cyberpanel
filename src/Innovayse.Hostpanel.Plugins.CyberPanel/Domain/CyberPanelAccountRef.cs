@@ -9,7 +9,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// </summary>
 /// <param name="Username">The CyberPanel user that owns the website; passes <see cref="CyberPanelUsernames"/>.</param>
 /// <param name="Domain">The domain of the website; passes <see cref="CyberPanelDomains"/>.</param>
-public sealed record CyberPanelAccountRef(string Username, string Domain)
+internal sealed record CyberPanelAccountRef(string Username, string Domain)
 {
     /// <summary>The character between the user name and the domain in the text form.</summary>
     private const char Separator = '@';

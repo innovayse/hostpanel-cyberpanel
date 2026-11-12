@@ -1,6 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 
@@ -106,6 +107,45 @@ public sealed class CyberPanelConnectionTests
         var result = await TestAsync(ProviderHarness.Server());
 
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
+    }
+
+    /// <summary>
+    /// A refusal of the website list that is not an access denial means the panel did not answer as a CyberPanel API
+    /// does: it is unreachable, and the password is not blamed.
+    /// </summary>
+    /// <param name="sentence">The sentence the panel refuses the list with.</param>
+    [Theory]
+    [InlineData("You have reached the maximum websites limit.")]
+    [InlineData("Package matching query does not exist.")]
+    public async Task TestConnection_ListingRefusedForAnotherReason_IsUnreachable(string sentence)
+    {
+        Harness.Panel.RefuseWith["fetchAccountsFromRemoteServer"] = sentence;
+
+        var result = await TestAsync(ProviderHarness.Server());
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>
+    /// A listing the panel refuses with a sentence the plugin does not know, or reports as still running, is
+    /// unreachable, and the log names the kind of the failure. The kind is passed by name because the enum is internal
+    /// and a public test method cannot take it.
+    /// </summary>
+    /// <param name="body">The answer the panel gives to every command.</param>
+    /// <param name="kind">The name of the failure kind the plugin logs.</param>
+    [Theory]
+    [InlineData(
+        """{"verifyConn":1,"fetchStatus":0,"error_message":"The disk is on fire."}""",
+        nameof(CyberPanelFailureKind.UnrecognisedRefusal))]
+    [InlineData("""{"verifyConn":1,"fetchStatus":2}""", nameof(CyberPanelFailureKind.StillRunning))]
+    public async Task TestConnection_ListingNotFinalised_IsUnreachableAndLogsTheKind(string body, string kind)
+    {
+        Harness.Panel.ForcedBody = body;
+
+        var result = await TestAsync(ProviderHarness.Server());
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+        Assert.Contains(Harness.Log.Lines, line => line.Contains(kind, StringComparison.Ordinal));
     }
 
     /// <summary>A panel that answers a server error or a page that is not its API is unreachable.</summary>

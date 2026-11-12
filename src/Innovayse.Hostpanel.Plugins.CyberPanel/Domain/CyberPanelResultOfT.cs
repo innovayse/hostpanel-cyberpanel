@@ -4,7 +4,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 
 /// <summary>How CyberPanel answered a command that returns a value: the value, or a refusal with its reason.</summary>
 /// <typeparam name="T">The kind of value a successful answer carries.</typeparam>
-public sealed class CyberPanelResult<T>
+internal sealed class CyberPanelResult<T>
     where T : class
 {
     /// <summary>The value of an accepted answer, or <see langword="null"/> for a refusal.</summary>

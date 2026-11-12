@@ -4,7 +4,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 
 /// <summary>How CyberPanel answered a command that returns nothing: it did it, or it refused for a reason.</summary>
 /// <param name="Refusal">Why the panel refused, or <see langword="null"/> when it accepted the command.</param>
-public sealed record CyberPanelResult(PanelRefusalReason? Refusal)
+internal sealed record CyberPanelResult(PanelRefusalReason? Refusal)
 {
     /// <summary>Builds the answer for an accepted command.</summary>
     /// <returns>A result without a refusal.</returns>

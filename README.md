@@ -65,6 +65,13 @@ authentication sentence read from a 400 or 404 body. The panel never answers HTT
 something in front of the panel (a proxy, a firewall, a web application filter) and says nothing about the saved password: it is
 `AccessDenied`, the call throws, and the connection test answers `Unreachable`, never `AuthenticationFailed`.
 
+### The transport must not follow redirects
+
+The plugin refuses an answer that did not come from the server it was sent to (`UnexpectedHost`), but it can only do so
+after the transport has returned. A transport that follows a 307 or 308 redirect resends the POST body, which holds the
+API user's password, to the other host before the plugin can look at the answer. The host's `IPanelTransport` must
+therefore be set not to follow redirects, so that a redirect comes back as an answer and is rejected unread.
+
 ### Which website an operation may touch
 
 CyberPanel lists no owner for a website, so the plugin cannot read who owns a domain. Every operation on an existing account
@@ -74,6 +81,10 @@ not exist is hosted under another account: create refuses it as `DomainInvalid`,
 `NotFound`, terminate answers `AlreadyApplied`, and nothing is sent that could change that website. What this cannot prove is that
 an existing user owns this particular domain, because the panel offers no such fact; the host chooses user names, so it must not
 give one user name to two customers (CyberPanel keeps an existing owner when a website is created for its name).
+
+For the same reason a create for a user that exists but has no website is taken as a create that was started and not
+finished, and the website is created for that user. The plugin cannot tell that user from one that belongs to another
+customer, so the host must never give one user name to two customers.
 
 ### What CyberPanel's API cannot do
 

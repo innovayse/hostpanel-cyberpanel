@@ -7,7 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// </summary>
 /// <param name="User">The user of the reference, or <see langword="null"/> when the panel holds none.</param>
 /// <param name="Website">The website of the reference, or <see langword="null"/> when the panel lists none.</param>
-public sealed record CyberPanelAccountState(CyberPanelUser? User, CyberPanelWebsite? Website)
+internal sealed record CyberPanelAccountState(CyberPanelUser? User, CyberPanelWebsite? Website)
 {
     /// <summary>
     /// Gets a value indicating whether the user is an administrator of the panel, which no operation may change or

@@ -5,4 +5,4 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// <param name="PackageName">
 /// The package the website is on, or <see langword="null"/> when the panel does not say.
 /// </param>
-public sealed record CyberPanelWebsite(string Domain, string? PackageName);
+internal sealed record CyberPanelWebsite(string Domain, string? PackageName);

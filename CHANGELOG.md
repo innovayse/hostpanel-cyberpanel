@@ -6,6 +6,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The domain types of the plugin (account state, refusals, results and the like) are internal: nothing outside the
+  plugin uses them.
+
+### Added
+
+- Tests of the connection test for a website list refused for a reason other than access denied, and for an unrecognised
+  or still running listing.
+
+### Documentation
+
+- The README says that the host transport must not follow redirects, and that the host must never give one user name to
+  two customers.
+- Dead references to other projects are removed from `.editorconfig`.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added
