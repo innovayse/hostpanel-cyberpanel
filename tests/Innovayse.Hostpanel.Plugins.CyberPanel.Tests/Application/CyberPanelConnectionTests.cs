@@ -187,7 +187,7 @@ public sealed class CyberPanelConnectionTests
     }
 
     /// <summary>
-    /// A connection refused by the network is unreachable, and the log keeps the exception type but not its text.
+    /// A connection refused by the network is unreachable, and the log keeps the kind of fault but not its text.
     /// </summary>
     [Fact]
     public async Task TestConnection_ConnectionRefused_IsUnreachable()
@@ -201,7 +201,7 @@ public sealed class CyberPanelConnectionTests
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
         Assert.Contains(
             Harness.Log.Lines,
-            line => line.Contains(nameof(HttpRequestException), StringComparison.Ordinal));
+            line => line.Contains(nameof(PluginHttpFault.Transport), StringComparison.Ordinal));
         Assert.DoesNotContain(
             Harness.Log.Lines,
             line => line.Contains("cp.example.test", StringComparison.Ordinal));

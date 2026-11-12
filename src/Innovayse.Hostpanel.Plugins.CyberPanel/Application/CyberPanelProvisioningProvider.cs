@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
@@ -42,7 +43,7 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     /// <summary>The host's transport, the only way the plugin reaches a panel.</summary>
     private readonly IPanelTransport _transport;
 
-    /// <summary>The clock the clients' body deadline runs on.</summary>
+    /// <summary>The clock the clients' deadlines run on.</summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
@@ -61,7 +62,7 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     /// <param name="configuration">The configuration the host composed for this plugin; no server data in it.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="transport">The host's transport, which creates the client every panel request is sent on.</param>
-    /// <param name="timeProvider">The clock the body deadline of every panel request runs on.</param>
+    /// <param name="timeProvider">The clock the deadlines of every panel request run on.</param>
     internal CyberPanelProvisioningProvider(
         IConfiguration configuration,
         ILogger<CyberPanelProvisioningProvider> logger,
@@ -533,9 +534,17 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     private CyberPanelApiClient? ApiFor(PanelServerConnection server)
     {
         var endpoint = CyberPanelEndpoint.TryCreate(server);
-        return endpoint is null
-            ? null
-            : new CyberPanelApiClient(_transport.CreateClient(), endpoint, _timeProvider, Logger);
+        if (endpoint is null)
+        {
+            return null;
+        }
+
+        // The server is passed so the operator's "accept a self signed certificate" setting applies to this panel.
+        return new CyberPanelApiClient(
+            _transport.CreateClient(server),
+            endpoint,
+            new PluginHttp(_timeProvider),
+            Logger);
     }
 
     /// <summary>
