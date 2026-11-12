@@ -9,8 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 /// The fake CyberPanel: an HTTP handler that keeps users and websites in memory and answers the API commands the plugin
 /// calls, with the member names and sentences of CyberPanel's source. Like the real panel it answers most refusals with
 /// HTTP 200 and a status member of 0, it checks the credentials in the body, and it finishes a website in the
-/// background, so a website can be missing while its owner exists. Every request is recorded. Like a real HTTP stack
-/// it names the request on every response, unless a test asks it not to.
+/// background, so a website can be missing while its owner exists. Every request is recorded. Like a real HTTP stack it
+/// names the request on every response, unless a test asks it not to.
 /// </summary>
 internal sealed class FakeCyberPanel : HttpMessageHandler
 {

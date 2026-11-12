@@ -130,6 +130,23 @@ public sealed class CyberPanelConnectionTests
     }
 
     /// <summary>
+    /// A website list that is a null, or holds a null entry, after a connection test that passed is not the panel's
+    /// list and the panel is unreachable.
+    /// </summary>
+    /// <param name="list">The text the panel writes into the data member.</param>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    public async Task TestConnection_NullInTheWebsiteList_IsUnreachable(string list)
+    {
+        Harness.Panel.ForcedBody = $$"""{"verifyConn":1,"fetchStatus":1,"data":"{{list}}"}""";
+
+        var result = await TestAsync(ProviderHarness.Server());
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>
     /// A connection refused by the network is unreachable, and the log keeps the exception type but not its text.
     /// </summary>
     [Fact]

@@ -11,8 +11,8 @@ using Microsoft.Extensions.Time.Testing;
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Infrastructure;
 
 /// <summary>
-/// The client against the fake panel: what it sends, how it reads the answers, and what a failure reveals and how it
-/// is classified.
+/// The client against the fake panel: what it sends, how it reads the answers, and what a failure reveals and how it is
+/// classified.
 /// </summary>
 public sealed class CyberPanelApiClientTests
 {
@@ -211,13 +211,16 @@ public sealed class CyberPanelApiClientTests
     }
 
     /// <summary>
-    /// A list answer that holds no website list, or a website without a domain, is not the panel's list.
+    /// A list answer that holds no website list, a null list or a null entry, or a website without a domain, is not
+    /// the panel's list.
     /// </summary>
     /// <param name="body">The body the panel answers.</param>
     [Theory]
     [InlineData("""{"fetchStatus":1,"error_message":"None"}""")]
     [InlineData("""{"fetchStatus":1,"data":"[{\"package\":\"starter\"}]"}""")]
     [InlineData("""{"fetchStatus":1,"data":"not json"}""")]
+    [InlineData("""{"fetchStatus":1,"data":"null"}""")]
+    [InlineData("""{"fetchStatus":1,"data":"[null]"}""")]
     public async Task ListWebsites_MalformedList_IsMalformed(string body)
     {
         _panel.ForcedBody = body;
@@ -627,8 +630,8 @@ public sealed class CyberPanelApiClientTests
     }
 
     /// <summary>
-    /// An answer that comes from another host, as after a redirect, is refused before its body is read, whatever
-    /// status it carries.
+    /// An answer that comes from another host, as after a redirect, is refused before its body is read, whatever status
+    /// it carries.
     /// </summary>
     /// <param name="address">The address the answer claims to come from.</param>
     [Theory]

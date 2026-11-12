@@ -69,12 +69,12 @@ public static class CyberPanelRefusals
     /// </summary>
     /// <param name="text">The panel's sentence, or <see langword="null"/>.</param>
     /// <param name="callerInputs">
-    /// The values the caller sent in the command (user name, domain, package, e-mail address, password); values
-    /// shorter than <see cref="MinMaskedLength"/> characters are ignored.
+    /// The values the caller sent in the command (user name, domain, package, e-mail address, password); values shorter
+    /// than <see cref="MinMaskedLength"/> characters are ignored.
     /// </param>
     /// <returns>
-    /// The first reason whose phrase occurs in the sentence, ignoring case, or <see langword="null"/> when the
-    /// sentence is not one the plugin knows.
+    /// The first reason whose phrase occurs in the sentence, ignoring case, or <see langword="null"/> when the sentence
+    /// is not one the plugin knows.
     /// </returns>
     public static PanelRefusalReason? Classify(string? text, IEnumerable<string> callerInputs)
     {

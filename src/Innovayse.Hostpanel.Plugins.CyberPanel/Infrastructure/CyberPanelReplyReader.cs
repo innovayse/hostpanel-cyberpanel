@@ -47,23 +47,37 @@ internal static class CyberPanelReplyReader
     /// <exception cref="CyberPanelApiException">The text is not a JSON list of websites.</exception>
     public static IReadOnlyList<CyberPanelWebsiteWire> ReadWebsites(string command, int httpStatus, string text)
     {
+        List<CyberPanelWebsiteWire?>? entries;
         try
         {
-            return JsonSerializer.Deserialize<List<CyberPanelWebsiteWire>>(text)
-                ?? throw new CyberPanelApiException(
-                    command,
-                    CyberPanelFailureKind.MalformedAnswer,
-                    httpStatus,
-                    "the website list is empty");
+            entries = JsonSerializer.Deserialize<List<CyberPanelWebsiteWire?>>(text);
         }
         catch (JsonException)
         {
-            throw new CyberPanelApiException(
-                command,
-                CyberPanelFailureKind.MalformedAnswer,
-                httpStatus,
-                "the website list is not a JSON list");
+            throw NotAWebsiteList(command, httpStatus);
         }
+
+        // A JSON null is not a list, and a null entry is not a website; neither may reach the caller as a null.
+        var websites = entries?.OfType<CyberPanelWebsiteWire>().ToList();
+        if (websites is null || websites.Count != entries?.Count)
+        {
+            throw NotAWebsiteList(command, httpStatus);
+        }
+
+        return websites;
+    }
+
+    /// <summary>Builds the failure for a website list that is not a list of websites.</summary>
+    /// <param name="command">The command that was called, for the failure message.</param>
+    /// <param name="httpStatus">The HTTP status of the answer.</param>
+    /// <returns>The malformed-answer failure.</returns>
+    private static CyberPanelApiException NotAWebsiteList(string command, int httpStatus)
+    {
+        return new CyberPanelApiException(
+            command,
+            CyberPanelFailureKind.MalformedAnswer,
+            httpStatus,
+            "the website list is not a JSON list of websites");
     }
 
     /// <summary>Parses the body.</summary>

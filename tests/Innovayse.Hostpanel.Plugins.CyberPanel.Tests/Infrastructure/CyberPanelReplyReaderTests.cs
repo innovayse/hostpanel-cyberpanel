@@ -43,8 +43,8 @@ public sealed class CyberPanelReplyReaderTests
     }
 
     /// <summary>
-    /// A body that is not JSON, or whose top level is a scalar, is not the panel's answer and throws a malformed
-    /// answer whose message does not hold the body.
+    /// A body that is not JSON, or whose top level is a scalar, is not the panel's answer and throws a malformed answer
+    /// whose message does not hold the body.
     /// </summary>
     /// <param name="body">The body.</param>
     [Theory]
@@ -78,11 +78,16 @@ public sealed class CyberPanelReplyReaderTests
         Assert.Null(websites[1].Package);
     }
 
-    /// <summary>A website list that is not a JSON list is a malformed answer.</summary>
+    /// <summary>
+    /// A website list that is not a JSON list of websites, such as a null or a list with a null entry, is a malformed
+    /// answer.
+    /// </summary>
     /// <param name="text">The text.</param>
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]
+    [InlineData("[null]")]
+    [InlineData("""[{"website":"example.test"},null]""")]
     [InlineData("{\"website\":\"example.test\"}")]
     public void ReadWebsites_NotAList_ThrowsAMalformedAnswer(string text)
     {

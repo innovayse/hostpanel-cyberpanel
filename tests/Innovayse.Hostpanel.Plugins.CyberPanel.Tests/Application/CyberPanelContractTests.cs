@@ -122,8 +122,7 @@ public sealed class CyberPanelContractTests
     }
 
     /// <summary>
-    /// An account the panel does not hold is a missing account everywhere, and an already terminated one for
-    /// terminate.
+    /// An account the panel does not hold is a missing account everywhere, and an already terminated one for terminate.
     /// </summary>
     /// <param name="reference">The reference of an account that does not exist: well formed, or not one.</param>
     [Theory]

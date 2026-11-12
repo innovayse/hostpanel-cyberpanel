@@ -105,8 +105,8 @@ public sealed class CyberPanelAccountActionTests
     }
 
     /// <summary>
-    /// A website that is listed while the reference's user does not exist is another customer's: the suspension is
-    /// not sent and that website stays active.
+    /// A website that is listed while the reference's user does not exist is another customer's: the suspension is not
+    /// sent and that website stays active.
     /// </summary>
     [Fact]
     public async Task Suspend_WebsiteOfAnotherCustomer_IsNotFoundAndNeverSuspended()
@@ -121,8 +121,8 @@ public sealed class CyberPanelAccountActionTests
     }
 
     /// <summary>
-    /// A website that is listed while the reference's user does not exist is another customer's: the activation is
-    /// not sent and that website stays suspended.
+    /// A website that is listed while the reference's user does not exist is another customer's: the activation is not
+    /// sent and that website stays suspended.
     /// </summary>
     [Fact]
     public async Task Unsuspend_WebsiteOfAnotherCustomer_IsNotFoundAndNeverActivated()
@@ -388,8 +388,8 @@ public sealed class CyberPanelAccountActionTests
     }
 
     /// <summary>
-    /// A website already on the package is already applied even when the package has left the list, and the list is
-    /// not read.
+    /// A website already on the package is already applied even when the package has left the list, and the list is not
+    /// read.
     /// </summary>
     [Fact]
     public async Task ChangePackage_AlreadyOnThePackage_IsAlreadyAppliedBeforeTheListIsRead()

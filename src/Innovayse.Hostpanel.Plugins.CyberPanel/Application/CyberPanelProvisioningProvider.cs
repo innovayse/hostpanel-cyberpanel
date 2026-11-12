@@ -23,8 +23,8 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 /// <para>
 /// The plugin signs in as the CyberPanel administrator whose user name and password the host saved with the server. It
 /// asks the panel before it acts: whether the website is listed, whether the user exists, which package the website is
-/// on. An operation acts on a website only when the reference's user exists and is not an administrator, the same
-/// guard for all of them, because CyberPanel lists no owner for a website and a domain alone could belong to another
+/// on. An operation acts on a website only when the reference's user exists and is not an administrator, the same guard
+/// for all of them, because CyberPanel lists no owner for a website and a domain alone could belong to another
 /// customer. That makes every operation safe to repeat. CyberPanel can neither report whether a website is suspended,
 /// nor list the owner of a website, nor give usage figures or a sign in link through its API, so suspend answers the
 /// same on a repeat, and usage, single sign on and the account listing are answered as not supported.
@@ -277,8 +277,8 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
             return unfit;
         }
 
-        // Answered before the package list is read: a website already on the package stays done when the list no
-        // longer holds it.
+        // Answered before the package list is read: a website already on the package stays done when the list no longer
+        // holds it.
         if (string.Equals(found.Value.Website?.PackageName, package, StringComparison.Ordinal))
         {
             return PanelActionResult.AlreadyDone();
@@ -403,8 +403,8 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
         }
         catch (CyberPanelApiException ex)
         {
-            // Finding out that the panel cannot be used is this operation's purpose, so it answers instead of
-            // throwing. Only the kind is logged: the message and the fault behind it are never kept.
+            // Finding out that the panel cannot be used is this operation's purpose, so it answers instead of throwing.
+            // Only the kind is logged: the message and the fault behind it are never kept.
             Logger.LogWarning(
                 "CyberPanel connection test failed for server {ServerId} ({Kind}).",
                 context.Server.ServerId,

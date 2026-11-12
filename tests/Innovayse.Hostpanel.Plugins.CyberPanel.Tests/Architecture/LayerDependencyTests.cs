@@ -157,8 +157,8 @@ public sealed class LayerDependencyTests
     }
 
     /// <summary>
-    /// Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor
-    /// signatures and locals.
+    /// Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures
+    /// and locals.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The mentioned types, generic arguments and element types unwrapped.</returns>

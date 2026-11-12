@@ -25,8 +25,7 @@ public sealed class CyberPanelUsernamesTests
     }
 
     /// <summary>
-    /// Anything else is invalid: empty, a capital, a leading digit, a symbol, an at sign, a space, a control
-    /// character.
+    /// Anything else is invalid: empty, a capital, a leading digit, a symbol, an at sign, a space, a control character.
     /// </summary>
     /// <param name="username">The name.</param>
     [Theory]

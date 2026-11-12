@@ -16,6 +16,11 @@ internal sealed class CyberPanelEndpoint
     /// <summary>The scheme of an address on a server whose saved setting is plain HTTP.</summary>
     private const string PlainScheme = "http";
 
+    /// <summary>
+    /// The CyberPanel user the commands are made as, kept private so only <see cref="Credentials"/> reads it.
+    /// </summary>
+    private readonly string _username;
+
     /// <summary>The credentials' secret, kept private so only <see cref="Credentials"/> can read it.</summary>
     private readonly string _secret;
 
@@ -26,15 +31,12 @@ internal sealed class CyberPanelEndpoint
     private CyberPanelEndpoint(Uri baseAddress, string username, string secret)
     {
         BaseAddress = baseAddress;
-        Username = username;
+        _username = username;
         _secret = secret;
     }
 
     /// <summary>Gets the address of the panel, ending at its root.</summary>
     public Uri BaseAddress { get; }
-
-    /// <summary>Gets the CyberPanel user the commands are made as.</summary>
-    public string Username { get; }
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
     /// <param name="server">
@@ -81,7 +83,7 @@ internal sealed class CyberPanelEndpoint
     /// <returns>The two members; the second value is a secret.</returns>
     public IEnumerable<KeyValuePair<string, string>> Credentials(string userField, string passwordField)
     {
-        yield return new KeyValuePair<string, string>(userField, Username);
+        yield return new KeyValuePair<string, string>(userField, _username);
         yield return new KeyValuePair<string, string>(passwordField, _secret);
     }
 
@@ -89,6 +91,6 @@ internal sealed class CyberPanelEndpoint
     /// <returns>The description.</returns>
     public override string ToString()
     {
-        return $"CyberPanelEndpoint {{ BaseAddress = {BaseAddress}, Username = {Username}, Secret = *** }}";
+        return $"CyberPanelEndpoint {{ BaseAddress = {BaseAddress}, Username = {_username}, Secret = *** }}";
     }
 }

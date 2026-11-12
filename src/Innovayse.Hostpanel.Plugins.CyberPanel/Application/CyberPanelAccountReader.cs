@@ -5,8 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 
 /// <summary>
 /// Reads what the panel holds for an account reference, in the one place the reads happen: the website list first, then
-/// the user. Create, suspend, unsuspend, terminate and change package all decide from the same two facts, so the
-/// guard that no operation acts on a website whose user does not exist is the same for all of them.
+/// the user. Create, suspend, unsuspend, terminate and change package all decide from the same two facts, so the guard
+/// that no operation acts on a website whose user does not exist is the same for all of them.
 /// </summary>
 internal static class CyberPanelAccountReader
 {

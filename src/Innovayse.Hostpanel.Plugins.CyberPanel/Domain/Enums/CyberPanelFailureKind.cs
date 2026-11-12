@@ -10,15 +10,15 @@ internal enum CyberPanelFailureKind
     UnexpectedStatus = 1,
 
     /// <summary>
-    /// The panel did not accept the saved credentials: HTTP 401, or a status member of 0 on the connection test, or
-    /// the sentence the panel writes for a user it does not authorise.
+    /// The panel did not accept the saved credentials: HTTP 401, or a status member of 0 on the connection test, or the
+    /// sentence the panel writes for a user it does not authorise.
     /// </summary>
     CredentialsRejected = 2,
 
     /// <summary>
-    /// The answer is HTTP 403. The panel's own routes never answer 403 for a credential (its authentication answers
-    /// are 400, 401 and 404 on the connection test and HTTP 200 with a sentence on the rest), so a 403 comes from
-    /// something in front of the panel, such as a proxy or a firewall, and says nothing about the saved credentials.
+    /// The answer is HTTP 403. The panel's own routes never answer 403 for a credential (its authentication answers are
+    /// 400, 401 and 404 on the connection test and HTTP 200 with a sentence on the rest), so a 403 comes from something
+    /// in front of the panel, such as a proxy or a firewall, and says nothing about the saved credentials.
     /// </summary>
     AccessDenied = 3,
 
@@ -26,8 +26,8 @@ internal enum CyberPanelFailureKind
     ResponseTooLarge = 4,
 
     /// <summary>
-    /// The panel did not answer in time: the headers did not arrive before the transport's own timeout, or the body
-    /// did not arrive within the time the plugin waits for it.
+    /// The panel did not answer in time: the headers did not arrive before the transport's own timeout, or the body did
+    /// not arrive within the time the plugin waits for it.
     /// </summary>
     TimedOut = 5,
 

@@ -101,8 +101,8 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
                 reply.HttpStatus,
                 "the answer is not the connection test's");
 
-        // The panel answers a wrong user or password with status 0 and a 4xx code; either way the saved credentials
-        // are not accepted.
+        // The panel answers a wrong user or password with status 0 and a 4xx code; either way the saved credentials are
+        // not accepted.
         if (verified != CyberPanelFields.Done)
         {
             throw CredentialsRejected(call, reply.HttpStatus);
@@ -427,8 +427,8 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
 
         ThrowForStatus(call, response.StatusCode);
 
-        // The panel writes its refusals as JSON with a 4xx status too (a wrong user is a 400 or a 404 on the
-        // connection test), so the body is read for any status that is not decided above.
+        // The panel writes its refusals as JSON with a 4xx status too (a wrong user is a 400 or a 404 on the connection
+        // test), so the body is read for any status that is not decided above.
         var text = await ReadBodyAsync(response, call.Command, ct);
         return CyberPanelReplyReader.Read(call.Command, status, text);
     }
