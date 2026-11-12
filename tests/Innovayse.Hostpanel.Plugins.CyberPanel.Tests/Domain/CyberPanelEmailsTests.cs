@@ -16,7 +16,10 @@ public sealed class CyberPanelEmailsTests
         Assert.True(CyberPanelEmails.IsValid(email));
     }
 
-    /// <summary>An address with a missing part, a second at sign, a double hyphen, a space, a shell character or a control character is invalid.</summary>
+    /// <summary>
+    /// An address with a missing part, a second at sign, a double hyphen, a space, a shell character or a control
+    /// character is invalid.
+    /// </summary>
     /// <param name="email">The address.</param>
     [Theory]
     [InlineData(null)]

@@ -10,7 +10,9 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests;
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
 public sealed class PluginManifestTests
 {
-    /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
+    /// <summary>
+    /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
+    /// </summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
@@ -24,7 +26,9 @@ public sealed class PluginManifestTests
         return JsonSerializer.Deserialize<PluginManifest>(text, Options)!;
     }
 
-    /// <summary>The manifest declares version 2, a provisioning plugin owned by Innovayse, and the id the provider names.</summary>
+    /// <summary>
+    /// The manifest declares version 2, a provisioning plugin owned by Innovayse, and the id the provider names.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresAV2ProvisioningPlugin()
     {
@@ -39,7 +43,9 @@ public sealed class PluginManifestTests
         Assert.True(manifest.ShowInIntegrations);
     }
 
-    /// <summary>The manifest promises the panel capability and lists a well formed server module, as the host requires.</summary>
+    /// <summary>
+    /// The manifest promises the panel capability and lists a well formed server module, as the host requires.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresThePanelCapabilityAndAServerModule()
     {
@@ -60,7 +66,10 @@ public sealed class PluginManifestTests
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(type));
     }
 
-    /// <summary>The provider has the one public constructor the host activates, and it takes the configuration the host always hands over.</summary>
+    /// <summary>
+    /// The provider has the one public constructor the host activates, and it takes the configuration the host always
+    /// hands over.
+    /// </summary>
     [Fact]
     public void Provider_HasOnePublicConstructorThatTakesTheConfiguration()
     {
@@ -70,7 +79,10 @@ public sealed class PluginManifestTests
         Assert.Contains(constructor.GetParameters(), parameter => parameter.ParameterType == typeof(IPanelTransport));
     }
 
-    /// <summary>The plugin declares no setting, because everything it needs arrives with the server; so none can be read and missing.</summary>
+    /// <summary>
+    /// The plugin declares no setting, because everything it needs arrives with the server; so none can be read and
+    /// missing.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresNoSettings()
     {
@@ -83,14 +95,17 @@ public sealed class PluginManifestTests
     {
         var assemblyVersion = typeof(CyberPanelProvisioningProvider).Assembly.GetName().Version!;
 
-        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
+        var trimmed = new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build);
+
+        Assert.Equal(Version.Parse(Load().Version), trimmed);
     }
 
     /// <summary>The plugin compiles against the SDK major the host requires.</summary>
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(CyberPanelProvisioningProvider).Assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
+        var references = typeof(CyberPanelProvisioningProvider).Assembly.GetReferencedAssemblies();
+        var sdk = references.Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version!.Major);
     }

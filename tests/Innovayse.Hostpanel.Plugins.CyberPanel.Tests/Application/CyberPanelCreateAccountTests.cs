@@ -1,14 +1,20 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Application;
 
-/// <summary>Creating an account: the happy path, the repeats, the half finished create, every refusal, and the inputs that never reach the panel.</summary>
+/// <summary>
+/// Creating an account: the happy path, the repeats, the half finished create, every refusal, and the inputs that never
+/// reach the panel.
+/// </summary>
 public sealed class CyberPanelCreateAccountTests
 {
+    /// <summary>The sentence the panel refuses a create with when the reseller has no websites left.</summary>
+    private const string LimitSentence = "You've reached maximum websites limit as a reseller.";
+
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
@@ -26,7 +32,9 @@ public sealed class CyberPanelCreateAccountTests
         Assert.Equal(0, Harness.Transport.ClientsCreated);
     }
 
-    /// <summary>A new account is created: the user and the website exist afterwards and the reference names both.</summary>
+    /// <summary>
+    /// A new account is created: the user and the website exist afterwards and the reference names both.
+    /// </summary>
     [Fact]
     public async Task Create_NewAccount_CreatesTheUserAndTheWebsite()
     {
@@ -42,7 +50,10 @@ public sealed class CyberPanelCreateAccountTests
         Assert.Equal(ProviderHarness.SamplePassword, create.Body["ownerPassword"]);
     }
 
-    /// <summary>An account that exists is answered as already applied, with its domain, even when the package has left the list since.</summary>
+    /// <summary>
+    /// An account that exists is answered as already applied, with its domain, even when the package has left the list
+    /// since.
+    /// </summary>
     [Fact]
     public async Task Create_ExistingAccount_IsAlreadyAppliedEvenWhenThePackageLeftTheList()
     {
@@ -58,7 +69,10 @@ public sealed class CyberPanelCreateAccountTests
         Assert.Equal(0, Harness.Panel.CountOf("listPackage"));
     }
 
-    /// <summary>A create that stopped after the user was made is finished by the next attempt: the user is kept and the website is added.</summary>
+    /// <summary>
+    /// A create that stopped after the user was made is finished by the next attempt: the user is kept and the website
+    /// is added.
+    /// </summary>
     [Fact]
     public async Task Create_UserWithoutItsWebsite_CompletesTheCreate()
     {
@@ -72,7 +86,27 @@ public sealed class CyberPanelCreateAccountTests
         Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
     }
 
-    /// <summary>A half finished create whose package has left the list cannot be finished and is refused for the package.</summary>
+    /// <summary>
+    /// CyberPanel creates the owner at once and the website in the background, and its API cannot tell a create that
+    /// has not registered its website yet from one that stopped: a repeat in that window sends the create again. The
+    /// README states this and the panel's worker stops the second job; this test pins what the plugin does.
+    /// </summary>
+    [Fact]
+    public async Task Create_RepeatedBeforeTheWebsiteIsRegistered_SendsTheCreateAgain()
+    {
+        Harness.Panel.CreateLeavesTheWebsiteOut = true;
+
+        var first = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+        var repeat = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Succeeded, repeat.Outcome);
+        Assert.Equal(2, Harness.Panel.CountOf("createWebsite"));
+    }
+
+    /// <summary>
+    /// A half finished create whose package has left the list cannot be finished and is refused for the package.
+    /// </summary>
     [Fact]
     public async Task Create_UserWithoutItsWebsiteAndThePackageGone_IsRefusedForThePackage()
     {
@@ -103,7 +137,9 @@ public sealed class CyberPanelCreateAccountTests
     [Fact]
     public async Task Create_UsernameOfAnAdministrator_IsRefusedForTheUsername()
     {
-        var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(username: FakeCyberPanel.AdminName), CancellationToken.None);
+        var context = ProviderHarness.Create(username: FakeCyberPanel.AdminName);
+
+        var result = await Harness.Provider.CreateAccountAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(PanelRefusalReason.UsernameInvalid, result.Reason);
@@ -114,7 +150,9 @@ public sealed class CyberPanelCreateAccountTests
     [Fact]
     public async Task Create_UnknownPackage_IsRefusedForThePackage()
     {
-        var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(package: "platinum"), CancellationToken.None);
+        var context = ProviderHarness.Create(package: "platinum");
+
+        var result = await Harness.Provider.CreateAccountAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
@@ -125,7 +163,7 @@ public sealed class CyberPanelCreateAccountTests
     [Fact]
     public async Task Create_KnownRefusal_IsRefusedWithItsReason()
     {
-        Harness.Panel.RefuseWith["createWebsite"] = "You've reached maximum websites limit as a reseller.";
+        Harness.Panel.RefuseWith["createWebsite"] = LimitSentence;
 
         var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
@@ -134,13 +172,17 @@ public sealed class CyberPanelCreateAccountTests
         Assert.Null(result.ProvisioningRef);
     }
 
-    /// <summary>A create that the panel applied but answered with an error nobody can read throws, and the repeat finds the account and answers already applied.</summary>
+    /// <summary>
+    /// A create that the panel applied but answered with an error nobody can read throws, and the repeat finds the
+    /// account and answers already applied.
+    /// </summary>
     [Fact]
     public async Task Create_AppliedButAnsweredAnError_ThrowsAndTheRepeatIsAlreadyApplied()
     {
         Harness.Panel.ApplyThenFail.Add("createWebsite");
 
-        await Assert.ThrowsAsync<CyberPanelApiException>(() => Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<CyberPanelApiException>(
+            () => Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
         Harness.Panel.ApplyThenFail.Clear();
         var repeat = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
@@ -149,11 +191,14 @@ public sealed class CyberPanelCreateAccountTests
         Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
     }
 
-    /// <summary>A refusal that comes while a concurrent attempt creates the same account is not final: the account is found and answered as already applied.</summary>
+    /// <summary>
+    /// A refusal that comes while a concurrent attempt creates the same account is not final: the account is found and
+    /// answered as already applied.
+    /// </summary>
     [Fact]
     public async Task Create_RefusedWhileAnotherAttemptCreatesIt_IsAlreadyApplied()
     {
-        Harness.Panel.RefuseWith["createWebsite"] = "You've reached maximum websites limit as a reseller.";
+        Harness.Panel.RefuseWith["createWebsite"] = LimitSentence;
         Harness.Panel.OnRequest = command =>
         {
             if (command == "createWebsite")
@@ -175,16 +220,24 @@ public sealed class CyberPanelCreateAccountTests
     {
         Harness.Panel.RefuseWith["createWebsite"] = "Internal server error: the worker could not start";
 
-        await Assert.ThrowsAsync<CyberPanelApiException>(() => Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<CyberPanelApiException>(
+            () => Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
+
+        Assert.Equal(CyberPanelFailureKind.UnrecognisedRefusal, failure.Kind);
     }
 
-    /// <summary>Credentials the panel does not accept leave the create unfinished and throw, instead of refusing the account.</summary>
+    /// <summary>
+    /// Credentials the panel does not accept leave the create unfinished and throw, instead of refusing the account.
+    /// </summary>
     [Fact]
     public async Task Create_WrongCredentials_Throw()
     {
         var context = ProviderHarness.Create() with { Server = ProviderHarness.Server(secret: "wrong-password") };
 
-        await Assert.ThrowsAsync<CyberPanelAccessRejectedException>(() => Harness.Provider.CreateAccountAsync(context, CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<CyberPanelApiException>(
+            () => Harness.Provider.CreateAccountAsync(context, CancellationToken.None));
+
+        Assert.Equal(CyberPanelFailureKind.CredentialsRejected, failure.Kind);
     }
 
     /// <summary>A server that cannot be called is a refusal of the kind "other", and nothing is sent.</summary>
@@ -213,7 +266,9 @@ public sealed class CyberPanelCreateAccountTests
     [InlineData("acme01@example.test")]
     public async Task Create_BadUsername_IsRefusedBeforeAnyRequest(string username)
     {
-        await AssertRefusedBeforeAnyRequestAsync(ProviderHarness.Create(username: username), PanelRefusalReason.UsernameInvalid);
+        await AssertRefusedBeforeAnyRequestAsync(
+            ProviderHarness.Create(username: username),
+            PanelRefusalReason.UsernameInvalid);
     }
 
     /// <summary>A password that cannot be sent is refused for the password before any request.</summary>
@@ -228,14 +283,18 @@ public sealed class CyberPanelCreateAccountTests
     [InlineData(0xFFFF)]
     public async Task Create_UnsendablePassword_IsRefusedBeforeAnyRequest(int codeUnit)
     {
-        await AssertRefusedBeforeAnyRequestAsync(ProviderHarness.Create(password: "pass" + (char)codeUnit + "word"), PanelRefusalReason.PasswordRejected);
+        await AssertRefusedBeforeAnyRequestAsync(
+            ProviderHarness.Create(password: "pass" + (char)codeUnit + "word"),
+            PanelRefusalReason.PasswordRejected);
     }
 
     /// <summary>An empty password is refused for the password before any request.</summary>
     [Fact]
     public async Task Create_EmptyPassword_IsRefusedBeforeAnyRequest()
     {
-        await AssertRefusedBeforeAnyRequestAsync(ProviderHarness.Create(password: string.Empty), PanelRefusalReason.PasswordRejected);
+        await AssertRefusedBeforeAnyRequestAsync(
+            ProviderHarness.Create(password: string.Empty),
+            PanelRefusalReason.PasswordRejected);
     }
 
     /// <summary>A domain the panel cannot host is refused for the domain before any request.</summary>
@@ -249,11 +308,13 @@ public sealed class CyberPanelCreateAccountTests
     [InlineData("-example.test")]
     public async Task Create_BadDomain_IsRefusedBeforeAnyRequest(string domain)
     {
-        await AssertRefusedBeforeAnyRequestAsync(ProviderHarness.Create(domain: domain), PanelRefusalReason.DomainInvalid);
+        await AssertRefusedBeforeAnyRequestAsync(
+            ProviderHarness.Create(domain: domain),
+            PanelRefusalReason.DomainInvalid);
     }
 
     /// <summary>A package name that cannot be sent is refused for the package before any request.</summary>
-    /// <param name="codeUnit">The UTF-16 code unit put in the middle of the package name; zero stands for an empty name.</param>
+    /// <param name="codeUnit">The UTF-16 code unit put in the middle of the package name; zero stands for none.</param>
     [Theory]
     [InlineData(0)]
     [InlineData(0x09)]
@@ -265,7 +326,9 @@ public sealed class CyberPanelCreateAccountTests
     {
         var package = codeUnit == 0 ? string.Empty : "pack" + (char)codeUnit + "age";
 
-        await AssertRefusedBeforeAnyRequestAsync(ProviderHarness.Create(package: package), PanelRefusalReason.PackageUnknown);
+        await AssertRefusedBeforeAnyRequestAsync(
+            ProviderHarness.Create(package: package),
+            PanelRefusalReason.PackageUnknown);
     }
 
     /// <summary>A client without a usable e-mail address is refused, because the plugin does not invent one.</summary>

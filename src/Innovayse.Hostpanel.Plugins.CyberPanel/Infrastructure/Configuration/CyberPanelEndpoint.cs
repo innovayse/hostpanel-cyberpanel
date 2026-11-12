@@ -8,7 +8,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Configuration;
 /// CyberPanel administrator that may use the API, and the secret is that user's password; both travel in the JSON body
 /// of every command. The secret never appears in <see cref="ToString"/>.
 /// </summary>
-public sealed class CyberPanelEndpoint
+internal sealed class CyberPanelEndpoint
 {
     /// <summary>The scheme of an address on a server whose saved setting is HTTPS.</summary>
     private const string SecureScheme = "https";
@@ -37,8 +37,13 @@ public sealed class CyberPanelEndpoint
     public string Username { get; }
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
-    /// <param name="server">The server: host name, optional port, the HTTPS setting, the user and the API token that holds the user's password.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the host name, the port, the user or the token cannot be used.</returns>
+    /// <param name="server">
+    /// The server: host name, optional port, the HTTPS setting, the user and the API token that holds the user's
+    /// password.
+    /// </param>
+    /// <returns>
+    /// The endpoint, or <see langword="null"/> when the host name, the port, the user or the token cannot be used.
+    /// </returns>
     public static CyberPanelEndpoint? TryCreate(PanelServerConnection server)
     {
         if (!CyberPanelInputRules.IsSendable(server.Username) || !CyberPanelInputRules.IsSendable(server.ApiToken))
@@ -80,7 +85,7 @@ public sealed class CyberPanelEndpoint
         yield return new KeyValuePair<string, string>(passwordField, _secret);
     }
 
-    /// <summary>Describes the endpoint without its secret, so a log line or a failed assertion cannot leak it.</summary>
+    /// <summary>Describes the endpoint without its secret, so a log line or an assertion cannot leak it.</summary>
     /// <returns>The description.</returns>
     public override string ToString()
     {

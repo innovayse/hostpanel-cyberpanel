@@ -10,6 +10,9 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Application;
 /// </summary>
 public sealed class CyberPanelContractTests
 {
+    /// <summary>The password the password change sets; synthetic.</summary>
+    private const string NewPassword = "Fresh-pass-6071";
+
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
@@ -17,7 +20,11 @@ public sealed class CyberPanelContractTests
     [Fact]
     public async Task Create_Repeated_CreatesOnceAndKeepsTheReference()
     {
-        var first = await ProvisioningContract.AssertCreateIsIdempotentAsync(Harness.Provider, ProviderHarness.Create(), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertCreateIsIdempotentAsync(
+            Harness.Provider,
+            ProviderHarness.Create(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(ProviderHarness.SampleReference, first.ProvisioningRef);
@@ -29,10 +36,11 @@ public sealed class CyberPanelContractTests
     public async Task Suspend_Repeated_Succeeds()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
+        var service = ProviderHarness.Service(ProviderHarness.SampleReference);
 
         var first = await ProvisioningContract.AssertSuspendIsIdempotentAsync(
             Harness.Provider,
-            new PanelSuspendContext(ProviderHarness.Server(), ProviderHarness.Service(ProviderHarness.SampleReference), "overdue"),
+            new PanelSuspendContext(ProviderHarness.Server(), service, "overdue"),
             3,
             CancellationToken.None);
 
@@ -46,21 +54,28 @@ public sealed class CyberPanelContractTests
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername, suspended: true);
 
-        var first = await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(Harness.Provider, ProviderHarness.Account(), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(
+            Harness.Provider,
+            ProviderHarness.Account(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.False(Harness.Panel.FindSite(ProviderHarness.SampleDomain)?.Suspended);
     }
 
-    /// <summary>A repeated terminate removes the website and the user once and then answers that they are already gone.</summary>
+    /// <summary>
+    /// A repeated terminate removes the website and the user once and then answers that they are already gone.
+    /// </summary>
     [Fact]
     public async Task Terminate_Repeated_RemovesOnce()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
+        var service = ProviderHarness.Service(ProviderHarness.SampleReference);
 
         var first = await ProvisioningContract.AssertTerminateIsIdempotentAsync(
             Harness.Provider,
-            new PanelTerminateContext(ProviderHarness.Server(), ProviderHarness.Service(ProviderHarness.SampleReference), "cancelled"),
+            new PanelTerminateContext(ProviderHarness.Server(), service, "cancelled"),
             3,
             CancellationToken.None);
 
@@ -76,10 +91,11 @@ public sealed class CyberPanelContractTests
     public async Task ChangePackage_Repeated_MovesOnce()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername, package: "starter");
+        var service = ProviderHarness.Service(ProviderHarness.SampleReference);
 
         var first = await ProvisioningContract.AssertChangePackageIsIdempotentAsync(
             Harness.Provider,
-            new PanelChangePackageContext(ProviderHarness.Server(), ProviderHarness.Service(ProviderHarness.SampleReference), new PanelPackage("business")),
+            new PanelChangePackageContext(ProviderHarness.Server(), service, new PanelPackage("business")),
             3,
             CancellationToken.None);
 
@@ -93,19 +109,23 @@ public sealed class CyberPanelContractTests
     public async Task ChangePassword_Repeated_Succeeds()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
+        var service = ProviderHarness.Service(ProviderHarness.SampleReference);
 
         var first = await ProvisioningContract.AssertChangePasswordIsIdempotentAsync(
             Harness.Provider,
-            new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(ProviderHarness.SampleReference), "Fresh-pass-6071"),
+            new PanelChangePasswordContext(ProviderHarness.Server(), service, NewPassword),
             3,
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
-        Assert.Equal("Fresh-pass-6071", Harness.Panel.FindUser(ProviderHarness.SampleUsername)?.Password);
+        Assert.Equal(NewPassword, Harness.Panel.FindUser(ProviderHarness.SampleUsername)?.Password);
     }
 
-    /// <summary>An account the panel does not hold is a missing account everywhere, and an already terminated one for terminate.</summary>
-    /// <param name="reference">The reference of an account that does not exist: well formed, or not a reference at all.</param>
+    /// <summary>
+    /// An account the panel does not hold is a missing account everywhere, and an already terminated one for
+    /// terminate.
+    /// </summary>
+    /// <param name="reference">The reference of an account that does not exist: well formed, or not one.</param>
     [Theory]
     [InlineData("ghost99@ghost.example.test")]
     [InlineData("ghost99")]

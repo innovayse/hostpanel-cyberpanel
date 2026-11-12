@@ -33,7 +33,9 @@ public sealed class CyberPanelInputRulesTests
         Assert.False(CyberPanelInputRules.IsSendable(value));
     }
 
-    /// <summary>A control character, a lone surrogate or a non-character anywhere in the value makes it unsendable.</summary>
+    /// <summary>
+    /// A control character, a lone surrogate or a non-character anywhere in the value makes it unsendable.
+    /// </summary>
     /// <param name="codePoint">The UTF-16 code unit put in the middle of the value.</param>
     [Theory]
     [InlineData(0x00)]

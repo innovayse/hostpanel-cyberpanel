@@ -8,6 +8,7 @@
          this plugin by surprise. Move it deliberately, with a CHANGELOG entry. -->
     <PackageVersion Include="Hostpanel.Sdk" Version="[3.5.0]" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="8.10.0" />
 
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />

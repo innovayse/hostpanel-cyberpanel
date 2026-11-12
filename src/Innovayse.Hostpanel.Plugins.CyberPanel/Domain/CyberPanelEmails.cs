@@ -21,12 +21,20 @@ public static class CyberPanelEmails
     /// <summary>The text CyberPanel refuses inside an address.</summary>
     private const string DoubleHyphen = "--";
 
-    /// <summary>Tells whether an address is one the plugin sends: a local part of ASCII letters, digits and <c>._%+-</c>, one at sign and a domain that passes <see cref="CyberPanelDomains"/>.</summary>
+    /// <summary>
+    /// Tells whether an address is one the plugin sends: a local part of ASCII letters, digits and <c>._%+-</c>, one at
+    /// sign and a domain that passes <see cref="CyberPanelDomains"/>.
+    /// </summary>
     /// <param name="email">The address, or <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> when the address is at most <see cref="MaxLength"/> characters, follows the pattern and holds no double hyphen.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the address is at most <see cref="MaxLength"/> characters, follows the pattern and
+    /// holds no double hyphen.
+    /// </returns>
     public static bool IsValid([NotNullWhen(true)] string? email)
     {
-        if (string.IsNullOrEmpty(email) || email.Length > MaxLength || email.Contains(DoubleHyphen, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(email)
+            || email.Length > MaxLength
+            || email.Contains(DoubleHyphen, StringComparison.Ordinal))
         {
             return false;
         }

@@ -13,13 +13,14 @@ deliberately, with a `CHANGELOG.md` entry.
 src/Innovayse.Hostpanel.Plugins.CyberPanel/
   plugin.json                  the manifest the host reads
   Domain/                      pure rules and value types: user names, domains, input rules, refusal reasons, results
-    Exceptions/                the exception the application layer reacts to (credentials the panel does not accept)
+    Enums/                     the kinds of failure a call to the panel can end in
+    Exceptions/                the one exception the application layer reacts to, carrying a failure kind
   Application/                 the entry point (CyberPanelProvisioningProvider) and the behaviour it orchestrates
     Interfaces/                ports: the calls the plugin makes to the panel, as ICyberPanelApi
-  Infrastructure/              everything that touches the outside world
+  Infrastructure/              everything that touches the outside world; internal, the tests see it through
+                               InternalsVisibleTo
     Configuration/             the server address and credentials, command and field names
     Dtos/                      the panel's JSON shapes, mapped to Domain types before they leave
-    Exceptions/                typed panel failures
 tests/Innovayse.Hostpanel.Plugins.CyberPanel.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
 

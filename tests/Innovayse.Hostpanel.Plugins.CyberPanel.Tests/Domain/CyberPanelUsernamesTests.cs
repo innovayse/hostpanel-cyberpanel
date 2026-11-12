@@ -24,7 +24,10 @@ public sealed class CyberPanelUsernamesTests
         Assert.False(CyberPanelUsernames.IsValid(new string('a', CyberPanelUsernames.MaxLength + 1)));
     }
 
-    /// <summary>Anything else is invalid: empty, a capital, a leading digit, a symbol, an at sign, a space, a control character.</summary>
+    /// <summary>
+    /// Anything else is invalid: empty, a capital, a leading digit, a symbol, an at sign, a space, a control
+    /// character.
+    /// </summary>
     /// <param name="username">The name.</param>
     [Theory]
     [InlineData(null)]

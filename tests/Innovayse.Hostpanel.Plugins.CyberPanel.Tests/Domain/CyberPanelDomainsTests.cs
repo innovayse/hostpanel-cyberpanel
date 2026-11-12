@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Domain;
 /// <summary>The rule for the primary domain of an account.</summary>
 public sealed class CyberPanelDomainsTests
 {
-    /// <summary>Dot separated labels of letters, digits and inner hyphens, with a top level of letters, are valid.</summary>
+    /// <summary>
+    /// Dot separated labels of letters, digits and inner hyphens, with a top level of letters, are valid.
+    /// </summary>
     /// <param name="domain">The domain.</param>
     [Theory]
     [InlineData("example.test")]
@@ -18,7 +20,10 @@ public sealed class CyberPanelDomainsTests
         Assert.True(CyberPanelDomains.IsValid(domain));
     }
 
-    /// <summary>A name that is empty, has one label, an empty label, a hyphen at an edge or a character outside the set is invalid.</summary>
+    /// <summary>
+    /// A name that is empty, has one label, an empty label, a hyphen at an edge or a character outside the set is
+    /// invalid.
+    /// </summary>
     /// <param name="domain">The domain.</param>
     [Theory]
     [InlineData(null)]

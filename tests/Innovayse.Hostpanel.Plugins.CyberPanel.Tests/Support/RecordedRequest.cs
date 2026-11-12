@@ -8,7 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 /// <param name="Address">The whole address, path and query included.</param>
 /// <param name="Command">The command name, the last segment of the path.</param>
 /// <param name="Body">The members of the JSON body, names and values; empty when there was no body.</param>
-/// <param name="HasAuthorizationHeader"><see langword="true"/> when the request carried an <c>Authorization</c> header.</param>
+/// <param name="HasAuthorizationHeader">
+/// <see langword="true"/> when the request carried an <c>Authorization</c> header.
+/// </param>
 internal sealed record RecordedRequest(
     HttpMethod Method,
     string Scheme,

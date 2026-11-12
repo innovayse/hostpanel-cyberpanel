@@ -2,7 +2,10 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 
-/// <summary>The fake of the host's transport: it hands the plugin a client that talks to the fake panel and counts the clients it created.</summary>
+/// <summary>
+/// The fake of the host's transport: it hands the plugin a client that talks to the fake panel and keeps every client
+/// it created, so a test can count them and tell whether one was disposed.
+/// </summary>
 internal sealed class FakePanelTransport : IPanelTransport
 {
     /// <summary>The handler every client talks to.</summary>
@@ -15,13 +18,18 @@ internal sealed class FakePanelTransport : IPanelTransport
         _panel = panel;
     }
 
+    /// <summary>Gets every client the transport created, in order.</summary>
+    public List<HttpClient> Clients { get; } = [];
+
     /// <summary>Gets how many clients the plugin asked for.</summary>
-    public int ClientsCreated { get; private set; }
+    public int ClientsCreated => Clients.Count;
 
     /// <inheritdoc/>
     public HttpClient CreateClient()
     {
-        ClientsCreated++;
-        return new HttpClient(_panel, disposeHandler: false);
+        // The handler is the test's, shared by every client, so a client must not dispose it.
+        var client = new HttpClient(_panel, disposeHandler: false);
+        Clients.Add(client);
+        return client;
     }
 }

@@ -1,13 +1,17 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
-using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Application;
 
-/// <summary>What happens when the outcome is unknown: the operations throw so the host retries, a cancellation passes through, and no secret is in what is thrown.</summary>
+/// <summary>
+/// What happens when the outcome is unknown: the operations throw so the host retries, a cancellation passes through,
+/// and no secret is in what is thrown.
+/// </summary>
 public sealed class CyberPanelFailureTests
 {
     /// <summary>The new password of the password changes; synthetic.</summary>
@@ -17,50 +21,70 @@ public sealed class CyberPanelFailureTests
     private ProviderHarness Harness { get; } = new();
 
     /// <summary>Builds every operation that talks to the panel, each as a call the test can run.</summary>
+    /// <param name="provider">The provider the calls go to.</param>
     /// <param name="ct">The token every call is given.</param>
     /// <returns>The operations.</returns>
-    private Func<Task>[] Operations(CancellationToken ct)
+    private static Func<Task>[] Operations(CyberPanelProvisioningProvider provider, CancellationToken ct)
     {
         var server = ProviderHarness.Server();
         var service = ProviderHarness.Service(ProviderHarness.SampleReference);
         return
         [
-            () => Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), ct),
-            () => Harness.Provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), ct),
-            () => Harness.Provider.UnsuspendAccountAsync(new PanelAccountContext(server, service), ct),
-            () => Harness.Provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), ct),
-            () => Harness.Provider.ChangePackageAsync(new PanelChangePackageContext(server, service, new PanelPackage("business")), ct),
-            () => Harness.Provider.ChangePasswordAsync(new PanelChangePasswordContext(server, service, NewPassword), ct),
+            () => provider.CreateAccountAsync(ProviderHarness.Create(), ct),
+            () => provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), ct),
+            () => provider.UnsuspendAccountAsync(new PanelAccountContext(server, service), ct),
+            () => provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), ct),
+            () => provider.ChangePackageAsync(
+                new PanelChangePackageContext(server, service, new PanelPackage("business")),
+                ct),
+            () => provider.ChangePasswordAsync(new PanelChangePasswordContext(server, service, NewPassword), ct),
         ];
     }
 
-    /// <summary>A server error leaves the outcome unknown for every operation: each throws instead of answering.</summary>
+    /// <summary>Runs every operation and checks that each one throws a failure of the given kind.</summary>
+    /// <param name="provider">The provider the calls go to.</param>
+    /// <param name="kind">The kind every failure must have.</param>
+    /// <returns>The failures, one per operation.</returns>
+    private static async Task<List<CyberPanelApiException>> EveryOperationFailsWithAsync(
+        CyberPanelProvisioningProvider provider,
+        CyberPanelFailureKind kind)
+    {
+        var failures = new List<CyberPanelApiException>();
+        foreach (var call in Operations(provider, CancellationToken.None))
+        {
+            var failure = await Assert.ThrowsAsync<CyberPanelApiException>(call);
+            Assert.Equal(kind, failure.Kind);
+            failures.Add(failure);
+        }
+
+        return failures;
+    }
+
+    /// <summary>
+    /// A server error leaves the outcome unknown for every operation: each throws instead of answering.
+    /// </summary>
     [Fact]
-    public async Task EveryOperation_ServerError_Throws()
+    public async Task EveryOperation_ServerError_ThrowsAnUnexpectedStatus()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
         Harness.Panel.ForcedStatus = HttpStatusCode.BadGateway;
 
-        foreach (var call in Operations(CancellationToken.None))
-        {
-            await Assert.ThrowsAsync<CyberPanelApiException>(call);
-        }
+        await EveryOperationFailsWithAsync(Harness.Provider, CyberPanelFailureKind.UnexpectedStatus);
     }
 
     /// <summary>A page that is not the panel's API leaves the outcome unknown for every operation.</summary>
     [Fact]
-    public async Task EveryOperation_ForeignPage_Throws()
+    public async Task EveryOperation_ForeignPage_ThrowsAMalformedAnswer()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
         Harness.Panel.ForcedBody = "<html>login</html>";
 
-        foreach (var call in Operations(CancellationToken.None))
-        {
-            await Assert.ThrowsAsync<CyberPanelApiException>(call);
-        }
+        await EveryOperationFailsWithAsync(Harness.Provider, CyberPanelFailureKind.MalformedAnswer);
     }
 
-    /// <summary>A cancelled call passes the cancellation on for every operation, instead of turning it into an answer.</summary>
+    /// <summary>
+    /// A cancelled call passes the cancellation on for every operation, instead of turning it into an answer.
+    /// </summary>
     [Fact]
     public async Task EveryOperation_Cancelled_PropagatesTheCancellation()
     {
@@ -68,7 +92,7 @@ public sealed class CyberPanelFailureTests
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
 
-        foreach (var call in Operations(source.Token))
+        foreach (var call in Operations(Harness.Provider, source.Token))
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(call);
         }
@@ -76,24 +100,61 @@ public sealed class CyberPanelFailureTests
         Assert.Empty(Harness.Panel.Requests);
     }
 
-    /// <summary>A network failure passes through every operation as the exception it is, because the outcome is unknown.</summary>
+    /// <summary>
+    /// A network failure becomes a transport failure for every operation, because the outcome is unknown: the
+    /// framework's exception, which can name the address, is not passed on and is not kept as an inner exception.
+    /// </summary>
     [Fact]
-    public async Task EveryOperation_ConnectionRefused_Throws()
+    public async Task EveryOperation_ConnectionRefused_ThrowsATransportFailureWithoutTheFault()
     {
-        var provider = new CyberPanelProvisioningProvider(
-            new ConfigurationBuilder().Build(),
-            new RecordingLogger<CyberPanelProvisioningProvider>(),
-            new FakePanelTransport(new UnreachablePanel()));
-        var server = ProviderHarness.Server();
-        var service = ProviderHarness.Service(ProviderHarness.SampleReference);
+        var provider = Harness.ProviderOver(new UnreachablePanel());
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(() => provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(() => provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(() => provider.ChangePasswordAsync(new PanelChangePasswordContext(server, service, NewPassword), CancellationToken.None));
+        var failures = await EveryOperationFailsWithAsync(provider, CyberPanelFailureKind.TransportFailed);
+
+        Assert.All(failures, failure => Assert.Null(failure.InnerException));
+        Assert.All(
+            failures,
+            failure => Assert.DoesNotContain("cp.example.test", failure.Message, StringComparison.Ordinal));
     }
 
-    /// <summary>What is thrown for a server error or for a page that is not the API holds no credential, password, account name, address or page text.</summary>
+    /// <summary>A wait the transport cut off, which nobody cancelled, is a timeout for every operation.</summary>
+    [Fact]
+    public async Task EveryOperation_HeadersThatNeverArrive_ThrowATimeout()
+    {
+        Harness.Panel.HeaderTimeout = true;
+
+        await EveryOperationFailsWithAsync(Harness.Provider, CyberPanelFailureKind.TimedOut);
+    }
+
+    /// <summary>An answer from another host is refused for every operation, whatever its status says.</summary>
+    [Fact]
+    public async Task EveryOperation_AnswerFromAnotherHost_ThrowsUnexpectedHost()
+    {
+        Harness.Panel.ForcedStatus = HttpStatusCode.Unauthorized;
+        Harness.Panel.AnswerFromAddress = new Uri("https://other.example.test:8090/api/anything");
+
+        await EveryOperationFailsWithAsync(Harness.Provider, CyberPanelFailureKind.UnexpectedHost);
+    }
+
+    /// <summary>
+    /// An answer longer than the plugin reads is refused for every operation, before its body is read.
+    /// </summary>
+    [Fact]
+    public async Task EveryOperation_AnswerOverTheLimit_ThrowsResponseTooLarge()
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        Harness.Panel.ForcedStream = body;
+        Harness.Panel.ForcedContentLength = CyberPanelApiClient.MaxResponseBytes + 1;
+
+        await EveryOperationFailsWithAsync(Harness.Provider, CyberPanelFailureKind.ResponseTooLarge);
+
+        Assert.Equal(0, body.Reads);
+    }
+
+    /// <summary>
+    /// What is thrown for a server error or for a page that is not the API holds no credential, password, account name,
+    /// address or page text.
+    /// </summary>
     /// <param name="status">The status the panel answers.</param>
     /// <param name="body">The body the panel answers.</param>
     [Theory]
@@ -104,12 +165,22 @@ public sealed class CyberPanelFailureTests
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
         Harness.Panel.ForcedStatus = status;
         Harness.Panel.ForcedBody = body;
+        var forbiddenTexts = new[]
+        {
+            FakeCyberPanel.AdminSecret,
+            ProviderHarness.SamplePassword,
+            NewPassword,
+            ProviderHarness.SampleUsername,
+            "cp.example.test",
+            "page-text",
+            "trace",
+        };
 
-        foreach (var call in Operations(CancellationToken.None))
+        foreach (var call in Operations(Harness.Provider, CancellationToken.None))
         {
             var failure = await Assert.ThrowsAsync<CyberPanelApiException>(call);
 
-            foreach (var forbidden in new[] { FakeCyberPanel.AdminSecret, ProviderHarness.SamplePassword, NewPassword, ProviderHarness.SampleUsername, "cp.example.test", "page-text", "trace" })
+            foreach (var forbidden in forbiddenTexts)
             {
                 Assert.DoesNotContain(forbidden, failure.Message, StringComparison.Ordinal);
             }

@@ -1,7 +1,7 @@
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Configuration;
 
 /// <summary>The member names and fixed values of CyberPanel's JSON bodies, written once.</summary>
-public static class CyberPanelFields
+internal static class CyberPanelFields
 {
     /// <summary>The request member that holds the API user, for most commands.</summary>
     public const string AdminUser = "adminUser";
@@ -10,13 +10,13 @@ public static class CyberPanelFields
     public const string AdminPassword = "adminPass";
 
     /// <summary>The request member that holds the API user, for the website list command.</summary>
-    public const string LoginUser = "username";
+    public const string LoginUser = UsernameMember;
 
     /// <summary>The request member that holds the API user's password, for the website list command.</summary>
     public const string LoginPassword = "password";
 
     /// <summary>The request member that names the user to read.</summary>
-    public const string Username = "username";
+    public const string Username = UsernameMember;
 
     /// <summary>The request member that holds the domain of a website to create or delete.</summary>
     public const string DomainName = "domainName";
@@ -57,7 +57,9 @@ public static class CyberPanelFields
     /// <summary>The reply member of the website list command.</summary>
     public const string ListWebsitesStatus = "fetchStatus";
 
-    /// <summary>The reply member of the website list command that holds the websites, as a text that is itself JSON.</summary>
+    /// <summary>
+    /// The reply member of the website list command that holds the websites, as a text that is itself JSON.
+    /// </summary>
     public const string Data = "data";
 
     /// <summary>The general status member, which the user lookup and the user deletion answer with.</summary>
@@ -92,4 +94,10 @@ public static class CyberPanelFields
 
     /// <summary>The sentence with which the user lookup says that no such user exists.</summary>
     public const string UserMissing = "User does not exists.";
+
+    /// <summary>
+    /// The member name <c>username</c>, written once: the website list command reads the API user from it, and the user
+    /// lookup reads the user to look up from it. The two public constants above give each use its own name.
+    /// </summary>
+    private const string UsernameMember = "username";
 }

@@ -1,12 +1,13 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 
 /// <summary>
-/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake panel behind a
-/// fake transport and a recording logger. It also builds the contexts the tests send.
+/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake panel behind
+/// a fake transport, a clock the test controls and a recording logger. It also builds the contexts the tests send.
 /// </summary>
 internal sealed class ProviderHarness
 {
@@ -22,13 +23,16 @@ internal sealed class ProviderHarness
     /// <summary>The reference the sample account has: its user name, an at sign and its domain.</summary>
     public const string SampleReference = SampleUsername + "@" + SampleDomain;
 
-    /// <summary>Initializes the harness with an empty panel that offers the packages <c>starter</c> and <c>business</c>.</summary>
+    /// <summary>
+    /// Initializes the harness with an empty panel that offers the packages <c>starter</c> and <c>business</c>.
+    /// </summary>
     public ProviderHarness()
     {
         Panel = new FakeCyberPanel();
         Transport = new FakePanelTransport(Panel);
         Log = new RecordingLogger<CyberPanelProvisioningProvider>();
-        Provider = new CyberPanelProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport);
+        Clock = new FakeTimeProvider();
+        Provider = new CyberPanelProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport, Clock);
     }
 
     /// <summary>Gets the fake panel.</summary>
@@ -40,6 +44,9 @@ internal sealed class ProviderHarness
     /// <summary>Gets the logger the provider writes to.</summary>
     public RecordingLogger<CyberPanelProvisioningProvider> Log { get; }
 
+    /// <summary>Gets the clock the provider's body deadlines run on.</summary>
+    public FakeTimeProvider Clock { get; }
+
     /// <summary>Gets the provider under test.</summary>
     public CyberPanelProvisioningProvider Provider { get; }
 
@@ -47,9 +54,20 @@ internal sealed class ProviderHarness
     /// <param name="secret">The password to use; the fake accepts <see cref="FakeCyberPanel.AdminSecret"/>.</param>
     /// <param name="username">The user to use; the fake accepts <see cref="FakeCyberPanel.AdminName"/>.</param>
     /// <returns>The server.</returns>
-    public static PanelServerConnection Server(string? secret = FakeCyberPanel.AdminSecret, string? username = FakeCyberPanel.AdminName)
+    public static PanelServerConnection Server(
+        string? secret = FakeCyberPanel.AdminSecret,
+        string? username = FakeCyberPanel.AdminName)
     {
-        return new PanelServerConnection(7, "server-one", "cp.example.test", "192.0.2.10", null, true, username, null, secret);
+        return new PanelServerConnection(
+            7,
+            "server-one",
+            "cp.example.test",
+            "192.0.2.10",
+            null,
+            true,
+            username,
+            null,
+            secret);
     }
 
     /// <summary>Builds the service of an operation.</summary>
@@ -90,5 +108,17 @@ internal sealed class ProviderHarness
             domain,
             username,
             password);
+    }
+
+    /// <summary>Builds a provider that reaches the panel through another handler, on the same clock and log.</summary>
+    /// <param name="handler">The handler every client of the provider talks to.</param>
+    /// <returns>The provider.</returns>
+    public CyberPanelProvisioningProvider ProviderOver(HttpMessageHandler handler)
+    {
+        return new CyberPanelProvisioningProvider(
+            new ConfigurationBuilder().Build(),
+            Log,
+            new FakePanelTransport(handler),
+            Clock);
     }
 }

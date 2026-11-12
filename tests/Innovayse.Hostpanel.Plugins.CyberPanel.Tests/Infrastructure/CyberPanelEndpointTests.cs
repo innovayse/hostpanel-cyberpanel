@@ -14,7 +14,12 @@ public sealed class CyberPanelEndpointTests
     /// <param name="username">The user.</param>
     /// <param name="token">The API token.</param>
     /// <returns>The server.</returns>
-    private static PanelServerConnection Server(string hostname = "cp.example.test", int? port = null, bool useSsl = true, string? username = "admin", string? token = "secret-value-1")
+    private static PanelServerConnection Server(
+        string hostname = "cp.example.test",
+        int? port = null,
+        bool useSsl = true,
+        string? username = "admin",
+        string? token = "secret-value-1")
     {
         return new PanelServerConnection(7, "server-one", hostname, null, port, useSsl, username, null, token);
     }
@@ -62,7 +67,9 @@ public sealed class CyberPanelEndpointTests
         Assert.Null(CyberPanelEndpoint.TryCreate(Server(hostname, port, true, username, token)));
     }
 
-    /// <summary>A user or a token with a lone surrogate gives no endpoint, because the body could not be written.</summary>
+    /// <summary>
+    /// A user or a token with a lone surrogate gives no endpoint, because the body could not be written.
+    /// </summary>
     [Fact]
     public void TryCreate_LoneSurrogateInTheCredentials_GivesNothing()
     {
@@ -72,7 +79,9 @@ public sealed class CyberPanelEndpointTests
         Assert.Null(CyberPanelEndpoint.TryCreate(Server(token: "tok" + lone)));
     }
 
-    /// <summary>The credentials come out as the two members the caller names, and the endpoint prints without the secret.</summary>
+    /// <summary>
+    /// The credentials come out as the two members the caller names, and the endpoint prints without the secret.
+    /// </summary>
     [Fact]
     public void Credentials_GiveTheMembersAndThePrintedFormHidesTheSecret()
     {

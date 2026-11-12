@@ -2,13 +2,21 @@ using System.Text;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 
-/// <summary>Everything CyberPanel needs to create a website and the user that owns it. The password is a secret and prints masked.</summary>
+/// <summary>
+/// Everything CyberPanel needs to create a website and the user that owns it. The password is a secret and prints
+/// masked.
+/// </summary>
 /// <param name="Username">The user that owns the website; already checked by <see cref="CyberPanelUsernames"/>.</param>
 /// <param name="Password">The initial password of that user. Secret.</param>
 /// <param name="Email">The contact address of the website; already checked by <see cref="CyberPanelEmails"/>.</param>
 /// <param name="Domain">The domain of the website; already checked by <see cref="CyberPanelDomains"/>.</param>
 /// <param name="PackageName">The package to create the website on, as CyberPanel names it.</param>
-public sealed record CyberPanelNewSite(string Username, string Password, string Email, string Domain, string PackageName)
+public sealed record CyberPanelNewSite(
+    string Username,
+    string Password,
+    string Email,
+    string Domain,
+    string PackageName)
 {
     /// <summary>The text printed in place of the password.</summary>
     private const string Mask = "***";

@@ -23,7 +23,9 @@ public sealed class CyberPanelRefusalsTests
         Assert.Equal(expected, CyberPanelRefusals.Classify(sentence, []));
     }
 
-    /// <summary>A sentence the plugin does not know is not classified, so the caller throws instead of guessing.</summary>
+    /// <summary>
+    /// A sentence the plugin does not know is not classified, so the caller throws instead of guessing.
+    /// </summary>
     /// <param name="sentence">The sentence.</param>
     [Theory]
     [InlineData(null)]
@@ -42,7 +44,9 @@ public sealed class CyberPanelRefusalsTests
         string[] inputs = ["invalid domain", "blacklisted domain"];
 
         Assert.Null(CyberPanelRefusals.Classify("Some failure: invalid domain", inputs));
-        Assert.Equal(PanelRefusalReason.LimitReached, CyberPanelRefusals.Classify("Blacklisted domain maximum websites limit", ["Blacklisted domain"]));
+        Assert.Equal(
+            PanelRefusalReason.LimitReached,
+            CyberPanelRefusals.Classify("Blacklisted domain maximum websites limit", ["Blacklisted domain"]));
     }
 
     /// <summary>A short caller value is not removed, because it would cut other words apart.</summary>
@@ -62,6 +66,9 @@ public sealed class CyberPanelRefusalsTests
         Assert.True(CyberPanelRefusals.IsCredentialRejection("Two-factor authentication required.", []));
         Assert.False(CyberPanelRefusals.IsCredentialRejection("Not authorized to modify this account.", []));
         Assert.False(CyberPanelRefusals.IsCredentialRejection(null, []));
-        Assert.False(CyberPanelRefusals.IsCredentialRejection("Could not authorize access to API.", ["Could not authorize access to API."]));
+        Assert.False(
+            CyberPanelRefusals.IsCredentialRejection(
+                "Could not authorize access to API.",
+                ["Could not authorize access to API."]));
     }
 }

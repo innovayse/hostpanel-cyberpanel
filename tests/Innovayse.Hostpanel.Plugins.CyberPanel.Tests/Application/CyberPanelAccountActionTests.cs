@@ -1,16 +1,30 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Application;
 
-/// <summary>The operations on an existing account: suspend, unsuspend, terminate, change package and change password.</summary>
+/// <summary>
+/// The operations on an existing account: suspend, unsuspend, terminate, change package and change password.
+/// </summary>
 public sealed class CyberPanelAccountActionTests
 {
     /// <summary>The new password of the password changes; synthetic.</summary>
     private const string NewPassword = "Fresh-pass-6071";
+
+    /// <summary>The domain of the website that belongs to another customer.</summary>
+    private const string OtherDomain = "other.example.test";
+
+    /// <summary>The user that owns <see cref="OtherDomain"/>.</summary>
+    private const string OtherUsername = "other01";
+
+    /// <summary>A well formed reference whose user the panel does not hold, naming another customer's domain.</summary>
+    private const string ForeignReference = "ghost01@" + OtherDomain;
+
+    /// <summary>The sentence the panel refuses a command with when the API user may not do it.</summary>
+    private const string AccessDeniedSentence = "You are not authorized to access this resource.";
 
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
@@ -35,16 +49,23 @@ public sealed class CyberPanelAccountActionTests
     /// <param name="package">The package to move to.</param>
     /// <param name="reference">The account's reference.</param>
     /// <returns>The context.</returns>
-    private static PanelChangePackageContext Package(string package = "business", string reference = ProviderHarness.SampleReference)
+    private static PanelChangePackageContext Package(
+        string package = "business",
+        string reference = ProviderHarness.SampleReference)
     {
-        return new PanelChangePackageContext(ProviderHarness.Server(), ProviderHarness.Service(reference), new PanelPackage(package));
+        return new PanelChangePackageContext(
+            ProviderHarness.Server(),
+            ProviderHarness.Service(reference),
+            new PanelPackage(package));
     }
 
     /// <summary>Builds a password change of the sample account.</summary>
     /// <param name="password">The new password.</param>
     /// <param name="reference">The account's reference.</param>
     /// <returns>The context.</returns>
-    private static PanelChangePasswordContext Password(string password = NewPassword, string reference = ProviderHarness.SampleReference)
+    private static PanelChangePasswordContext Password(
+        string password = NewPassword,
+        string reference = ProviderHarness.SampleReference)
     {
         return new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(reference), password);
     }
@@ -83,6 +104,53 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(0, Harness.Panel.CountOf("submitWebsiteStatus"));
     }
 
+    /// <summary>
+    /// A website that is listed while the reference's user does not exist is another customer's: the suspension is
+    /// not sent and that website stays active.
+    /// </summary>
+    [Fact]
+    public async Task Suspend_WebsiteOfAnotherCustomer_IsNotFoundAndNeverSuspended()
+    {
+        var other = Harness.Panel.AddAccount(OtherUsername, OtherDomain);
+
+        var result = await Harness.Provider.SuspendAccountAsync(Suspend(ForeignReference), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
+        Assert.Equal(0, Harness.Panel.CountOf("submitWebsiteStatus"));
+        Assert.False(other.Suspended);
+    }
+
+    /// <summary>
+    /// A website that is listed while the reference's user does not exist is another customer's: the activation is
+    /// not sent and that website stays suspended.
+    /// </summary>
+    [Fact]
+    public async Task Unsuspend_WebsiteOfAnotherCustomer_IsNotFoundAndNeverActivated()
+    {
+        var other = Harness.Panel.AddAccount(OtherUsername, OtherDomain, suspended: true);
+
+        var result = await Harness.Provider.UnsuspendAccountAsync(
+            ProviderHarness.Account(ForeignReference),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
+        Assert.Equal(0, Harness.Panel.CountOf("submitWebsiteStatus"));
+        Assert.True(other.Suspended);
+    }
+
+    /// <summary>The website of an administrator is never suspended through a service's reference.</summary>
+    [Fact]
+    public async Task Suspend_ReferenceOfAnAdministrator_IsRefusedAndNothingIsSent()
+    {
+        Harness.Panel.AddAccount(FakeCyberPanel.AdminName);
+
+        var result = await Harness.Provider.SuspendAccountAsync(Suspend("admin@example.test"), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Panel.CountOf("submitWebsiteStatus"));
+    }
+
     /// <summary>A reference that is not one the plugin hands out is a missing account, and nothing is sent.</summary>
     /// <param name="reference">The stored reference.</param>
     [Theory]
@@ -92,11 +160,20 @@ public sealed class CyberPanelAccountActionTests
     [InlineData("acme01@localhost")]
     public async Task EveryOperation_ReferenceThePluginNeverHandedOut_IsNotFoundWithoutARequest(string reference)
     {
-        Assert.Equal(PanelOperationOutcome.NotFound, (await Harness.Provider.SuspendAccountAsync(Suspend(reference), CancellationToken.None)).Outcome);
-        Assert.Equal(PanelOperationOutcome.NotFound, (await Harness.Provider.UnsuspendAccountAsync(ProviderHarness.Account(reference), CancellationToken.None)).Outcome);
-        Assert.Equal(PanelOperationOutcome.NotFound, (await Harness.Provider.ChangePackageAsync(Package(reference: reference), CancellationToken.None)).Outcome);
-        Assert.Equal(PanelOperationOutcome.NotFound, (await Harness.Provider.ChangePasswordAsync(Password(reference: reference), CancellationToken.None)).Outcome);
-        Assert.Equal(PanelOperationOutcome.AlreadyApplied, (await Harness.Provider.TerminateAccountAsync(Terminate(reference), CancellationToken.None)).Outcome);
+        var provider = Harness.Provider;
+        var ct = CancellationToken.None;
+
+        var suspended = await provider.SuspendAccountAsync(Suspend(reference), ct);
+        var unsuspended = await provider.UnsuspendAccountAsync(ProviderHarness.Account(reference), ct);
+        var repackaged = await provider.ChangePackageAsync(Package(reference: reference), ct);
+        var repassworded = await provider.ChangePasswordAsync(Password(reference: reference), ct);
+        var terminated = await provider.TerminateAccountAsync(Terminate(reference), ct);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, suspended.Outcome);
+        Assert.Equal(PanelOperationOutcome.NotFound, unsuspended.Outcome);
+        Assert.Equal(PanelOperationOutcome.NotFound, repackaged.Outcome);
+        Assert.Equal(PanelOperationOutcome.NotFound, repassworded.Outcome);
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, terminated.Outcome);
         Assert.Empty(Harness.Panel.Requests);
     }
 
@@ -105,7 +182,7 @@ public sealed class CyberPanelAccountActionTests
     public async Task Suspend_KnownRefusal_IsRefusedWithItsReason()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
-        Harness.Panel.RefuseWith["submitWebsiteStatus"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["submitWebsiteStatus"] = AccessDeniedSentence;
 
         var result = await Harness.Provider.SuspendAccountAsync(Suspend(), CancellationToken.None);
 
@@ -118,7 +195,7 @@ public sealed class CyberPanelAccountActionTests
     public async Task Suspend_RefusedAndTheWebsiteIsGone_IsNotFound()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
-        Harness.Panel.RefuseWith["submitWebsiteStatus"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["submitWebsiteStatus"] = AccessDeniedSentence;
         Harness.Panel.OnRequest = command =>
         {
             if (command == "submitWebsiteStatus")
@@ -139,7 +216,10 @@ public sealed class CyberPanelAccountActionTests
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
         Harness.Panel.ApplyThenFail.Add("submitWebsiteStatus");
 
-        await Assert.ThrowsAsync<CyberPanelApiException>(() => Harness.Provider.SuspendAccountAsync(Suspend(), CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<CyberPanelApiException>(
+            () => Harness.Provider.SuspendAccountAsync(Suspend(), CancellationToken.None));
+
+        Assert.Equal(CyberPanelFailureKind.UnrecognisedRefusal, failure.Kind);
     }
 
     /// <summary>Terminating removes the website and then its owner.</summary>
@@ -166,6 +246,24 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(0, Harness.Panel.CountOf("submitUserDeletion"));
     }
 
+    /// <summary>
+    /// A website that is listed while the reference's user does not exist is another customer's: it is never deleted,
+    /// nor is its owner, and the account of the reference counts as gone.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_WebsiteOfAnotherCustomer_IsAlreadyAppliedAndNothingIsDeleted()
+    {
+        Harness.Panel.AddAccount(OtherUsername, OtherDomain);
+
+        var result = await Harness.Provider.TerminateAccountAsync(Terminate(ForeignReference), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.NotNull(Harness.Panel.FindSite(OtherDomain));
+        Assert.NotNull(Harness.Panel.FindUser(OtherUsername));
+        Assert.Equal(0, Harness.Panel.CountOf("deleteWebsite"));
+        Assert.Equal(0, Harness.Panel.CountOf("submitUserDeletion"));
+    }
+
     /// <summary>An owner left without its website, by a create that stopped half way, is removed.</summary>
     [Fact]
     public async Task Terminate_OwnerWithoutItsWebsite_RemovesTheOwner()
@@ -179,7 +277,10 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(0, Harness.Panel.CountOf("deleteWebsite"));
     }
 
-    /// <summary>When the panel removes the owner together with its last website, the plugin does not ask it to delete a user that is gone.</summary>
+    /// <summary>
+    /// When the panel removes the owner together with its last website, the plugin does not ask it to delete a user
+    /// that is gone.
+    /// </summary>
     [Fact]
     public async Task Terminate_PanelRemovesTheOwnerWithTheWebsite_DoesNotDeleteTheUserAgain()
     {
@@ -198,7 +299,9 @@ public sealed class CyberPanelAccountActionTests
     {
         Harness.Panel.AddAccount(FakeCyberPanel.AdminName);
 
-        var result = await Harness.Provider.TerminateAccountAsync(Terminate("admin@example.test"), CancellationToken.None);
+        var result = await Harness.Provider.TerminateAccountAsync(
+            Terminate("admin@example.test"),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
@@ -212,7 +315,7 @@ public sealed class CyberPanelAccountActionTests
     public async Task Terminate_WebsiteDeletionRefused_IsRefusedAndTheOwnerIsKept()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
-        Harness.Panel.RefuseWith["deleteWebsite"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["deleteWebsite"] = AccessDeniedSentence;
 
         var result = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
 
@@ -222,12 +325,14 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(0, Harness.Panel.CountOf("submitUserDeletion"));
     }
 
-    /// <summary>A refused deletion of a website that has vanished meanwhile reaches the wanted state and goes on.</summary>
+    /// <summary>
+    /// A refused deletion of a website that has vanished meanwhile reaches the wanted state and goes on.
+    /// </summary>
     [Fact]
     public async Task Terminate_WebsiteDeletionRefusedButTheWebsiteIsGone_GoesOn()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
-        Harness.Panel.RefuseWith["deleteWebsite"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["deleteWebsite"] = AccessDeniedSentence;
         Harness.Panel.OnRequest = command =>
         {
             if (command == "deleteWebsite")
@@ -255,14 +360,19 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(PanelRefusalReason.AccessDenied, result.Reason);
     }
 
-    /// <summary>A deletion the panel reports as still running leaves the outcome unknown and throws, so the host retries.</summary>
+    /// <summary>
+    /// A deletion the panel reports as still running leaves the outcome unknown and throws, so the host retries.
+    /// </summary>
     [Fact]
     public async Task Terminate_DeletionStillRunning_Throws()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
         Harness.Panel.WebsiteDeletionIsPending = true;
 
-        await Assert.ThrowsAsync<CyberPanelApiException>(() => Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<CyberPanelApiException>(
+            () => Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None));
+
+        Assert.Equal(CyberPanelFailureKind.StillRunning, failure.Kind);
     }
 
     /// <summary>A package change moves the website to the package.</summary>
@@ -277,7 +387,10 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal("business", Harness.Panel.FindSite(ProviderHarness.SampleDomain)?.Package);
     }
 
-    /// <summary>A website already on the package is already applied even when the package has left the list, and the list is not read.</summary>
+    /// <summary>
+    /// A website already on the package is already applied even when the package has left the list, and the list is
+    /// not read.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_AlreadyOnThePackage_IsAlreadyAppliedBeforeTheListIsRead()
     {
@@ -313,6 +426,41 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
+    /// <summary>
+    /// A website that is listed while the reference's user does not exist is another customer's: it is not moved to
+    /// another package, not even to the package it is already on.
+    /// </summary>
+    [Fact]
+    public async Task ChangePackage_WebsiteOfAnotherCustomer_IsNotFoundAndKeepsItsPackage()
+    {
+        var other = Harness.Panel.AddAccount(OtherUsername, OtherDomain, package: "starter");
+
+        var result = await Harness.Provider.ChangePackageAsync(
+            Package(reference: ForeignReference),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
+        Assert.Equal(0, Harness.Panel.CountOf("changePackageAPI"));
+        Assert.Equal("starter", other.Package);
+    }
+
+    /// <summary>
+    /// The website of an administrator is never moved to another package through a service's reference.
+    /// </summary>
+    [Fact]
+    public async Task ChangePackage_ReferenceOfAnAdministrator_IsRefusedAndNothingIsSent()
+    {
+        Harness.Panel.AddAccount(FakeCyberPanel.AdminName);
+
+        var result = await Harness.Provider.ChangePackageAsync(
+            Package(reference: "admin@example.test"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Panel.CountOf("changePackageAPI"));
+    }
+
     /// <summary>A package name that cannot be sent is refused for the package before any request.</summary>
     [Fact]
     public async Task ChangePackage_UnsendablePackage_IsRefusedBeforeAnyRequest()
@@ -324,25 +472,31 @@ public sealed class CyberPanelAccountActionTests
         Assert.Empty(Harness.Panel.Requests);
     }
 
-    /// <summary>A package change the panel applied but answered with an error nobody can read throws, and the repeat is already applied.</summary>
+    /// <summary>
+    /// A package change the panel applied but answered with an error nobody can read throws, and the repeat is already
+    /// applied.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_AppliedButAnsweredAnError_ThrowsAndTheRepeatIsAlreadyApplied()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername, package: "starter");
         Harness.Panel.ApplyThenFail.Add("changePackageAPI");
 
-        await Assert.ThrowsAsync<CyberPanelApiException>(() => Harness.Provider.ChangePackageAsync(Package(), CancellationToken.None));
+        await Assert.ThrowsAsync<CyberPanelApiException>(
+            () => Harness.Provider.ChangePackageAsync(Package(), CancellationToken.None));
         var repeat = await Harness.Provider.ChangePackageAsync(Package(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, repeat.Outcome);
     }
 
-    /// <summary>A refused package change over a website that moved to the package meanwhile is already applied.</summary>
+    /// <summary>
+    /// A refused package change over a website that moved to the package meanwhile is already applied.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_RefusedButTheWebsiteIsOnThePackageNow_IsAlreadyApplied()
     {
         var site = Harness.Panel.AddAccount(ProviderHarness.SampleUsername, package: "starter");
-        Harness.Panel.RefuseWith["changePackageAPI"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["changePackageAPI"] = AccessDeniedSentence;
         Harness.Panel.OnRequest = command =>
         {
             if (command == "changePackageAPI")
@@ -361,7 +515,7 @@ public sealed class CyberPanelAccountActionTests
     public async Task ChangePackage_Refused_IsRefusedWithItsReason()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername, package: "starter");
-        Harness.Panel.RefuseWith["changePackageAPI"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["changePackageAPI"] = AccessDeniedSentence;
 
         var result = await Harness.Provider.ChangePackageAsync(Package(), CancellationToken.None);
 
@@ -374,7 +528,7 @@ public sealed class CyberPanelAccountActionTests
     public async Task ChangePackage_RefusedAndTheWebsiteIsGone_IsNotFound()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername, package: "starter");
-        Harness.Panel.RefuseWith["changePackageAPI"] = "You are not authorized to access this resource.";
+        Harness.Panel.RefuseWith["changePackageAPI"] = AccessDeniedSentence;
         Harness.Panel.OnRequest = command =>
         {
             if (command == "changePackageAPI")
@@ -414,7 +568,9 @@ public sealed class CyberPanelAccountActionTests
     [Fact]
     public async Task ChangePassword_ReferenceOfAnAdministrator_IsRefusedAndTheAdministratorIsUntouched()
     {
-        var result = await Harness.Provider.ChangePasswordAsync(Password(reference: "admin@example.test"), CancellationToken.None);
+        var result = await Harness.Provider.ChangePasswordAsync(
+            Password(reference: "admin@example.test"),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
@@ -422,7 +578,7 @@ public sealed class CyberPanelAccountActionTests
     }
 
     /// <summary>A password that cannot be sent is refused for the password before any request.</summary>
-    /// <param name="codeUnit">The UTF-16 code unit put in the middle of the password; zero stands for an empty password.</param>
+    /// <param name="codeUnit">The UTF-16 code unit put in the middle of the password; zero is an empty one.</param>
     [Theory]
     [InlineData(0)]
     [InlineData(0x0A)]
@@ -454,35 +610,78 @@ public sealed class CyberPanelAccountActionTests
         Assert.Equal(PanelRefusalReason.AccessDenied, result.Reason);
     }
 
-    /// <summary>A server that cannot be called is a refusal of the kind "other" for every operation, and nothing is sent.</summary>
+    /// <summary>
+    /// A server that cannot be called is a refusal of the kind "other" for every operation, and nothing is sent.
+    /// </summary>
     [Fact]
     public async Task EveryOperation_UnusableServer_IsRefusedAsOther()
     {
         var server = ProviderHarness.Server(secret: null);
         var service = ProviderHarness.Service(ProviderHarness.SampleReference);
+        var provider = Harness.Provider;
+        var ct = CancellationToken.None;
 
-        var results = new[]
+        var suspended = await provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), ct);
+        var unsuspended = await provider.UnsuspendAccountAsync(new PanelAccountContext(server, service), ct);
+        var terminated = await provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "gone"), ct);
+        var repackaged = await provider.ChangePackageAsync(
+            new PanelChangePackageContext(server, service, new PanelPackage("business")),
+            ct);
+        var repassworded = await provider.ChangePasswordAsync(
+            new PanelChangePasswordContext(server, service, NewPassword),
+            ct);
+
+        var reasons = new[]
         {
-            (await Harness.Provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), CancellationToken.None)).Reason,
-            (await Harness.Provider.UnsuspendAccountAsync(new PanelAccountContext(server, service), CancellationToken.None)).Reason,
-            (await Harness.Provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), CancellationToken.None)).Reason,
-            (await Harness.Provider.ChangePackageAsync(new PanelChangePackageContext(server, service, new PanelPackage("business")), CancellationToken.None)).Reason,
-            (await Harness.Provider.ChangePasswordAsync(new PanelChangePasswordContext(server, service, NewPassword), CancellationToken.None)).Reason,
+            suspended.Reason,
+            unsuspended.Reason,
+            terminated.Reason,
+            repackaged.Reason,
+            repassworded.Reason,
         };
-
-        Assert.All(results, reason => Assert.Equal(PanelRefusalReason.Other, reason));
+        Assert.All(reasons, reason => Assert.Equal(PanelRefusalReason.Other, reason));
         Assert.Empty(Harness.Panel.Requests);
     }
 
-    /// <summary>Credentials the panel does not accept throw for an operation on an account, instead of refusing it.</summary>
+    /// <summary>
+    /// Credentials the panel does not accept throw for an operation on an account, instead of refusing it.
+    /// </summary>
     [Fact]
     public async Task EveryOperation_WrongCredentials_Throw()
     {
         var server = ProviderHarness.Server(secret: "wrong-password");
         var service = ProviderHarness.Service(ProviderHarness.SampleReference);
+        var provider = Harness.Provider;
+        var ct = CancellationToken.None;
+        var calls = new Func<Task>[]
+        {
+            () => provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), ct),
+            () => provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "gone"), ct),
+            () => provider.ChangePasswordAsync(new PanelChangePasswordContext(server, service, NewPassword), ct),
+        };
 
-        await Assert.ThrowsAsync<CyberPanelAccessRejectedException>(() => Harness.Provider.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), CancellationToken.None));
-        await Assert.ThrowsAsync<CyberPanelAccessRejectedException>(() => Harness.Provider.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), CancellationToken.None));
-        await Assert.ThrowsAsync<CyberPanelAccessRejectedException>(() => Harness.Provider.ChangePasswordAsync(new PanelChangePasswordContext(server, service, NewPassword), CancellationToken.None));
+        foreach (var call in calls)
+        {
+            var failure = await Assert.ThrowsAsync<CyberPanelApiException>(call);
+            Assert.Equal(CyberPanelFailureKind.CredentialsRejected, failure.Kind);
+        }
+    }
+
+    /// <summary>Every operation disposes the client the host's transport created for it.</summary>
+    [Fact]
+    public async Task EveryOperation_DisposesTheClientItUsed()
+    {
+        Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
+
+        await Harness.Provider.SuspendAccountAsync(Suspend(), CancellationToken.None);
+        await Harness.Provider.ChangePasswordAsync(Password(), CancellationToken.None);
+        await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+
+        Assert.Equal(3, Harness.Transport.ClientsCreated);
+        foreach (var client in Harness.Transport.Clients)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(
+                () => client.GetAsync("https://cp.example.test:8090/", CancellationToken.None));
+        }
     }
 }

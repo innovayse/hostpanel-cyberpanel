@@ -1,10 +1,13 @@
 using System.Text.Json;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
 
-/// <summary>Reads the JSON a CyberPanel command answers, in the one place the shape of those answers is known.</summary>
+/// <summary>
+/// Reads the JSON a CyberPanel command answers, in the one place the shape of those answers is known.
+/// </summary>
 internal static class CyberPanelReplyReader
 {
     /// <summary>The words of a failure message for an answer that is not JSON.</summary>
@@ -15,15 +18,24 @@ internal static class CyberPanelReplyReader
     /// <param name="httpStatus">The HTTP status of the answer.</param>
     /// <param name="body">The answer body.</param>
     /// <returns>The flattened answer.</returns>
-    /// <exception cref="CyberPanelApiException">The body is not JSON, or its top level is neither an object nor a list.</exception>
+    /// <exception cref="CyberPanelApiException">
+    /// The body is not JSON, or its top level is neither an object nor a list.
+    /// </exception>
     public static CyberPanelReplyWire Read(string command, int httpStatus, string body)
     {
         using var document = Parse(command, httpStatus, body);
         return document.RootElement.ValueKind switch
         {
             JsonValueKind.Object => new CyberPanelReplyWire(httpStatus, ReadFields(document.RootElement), null),
-            JsonValueKind.Array => new CyberPanelReplyWire(httpStatus, new Dictionary<string, string>(), ReadNames(document.RootElement)),
-            _ => throw new CyberPanelApiException(command, httpStatus, "the answer is neither an object nor a list"),
+            JsonValueKind.Array => new CyberPanelReplyWire(
+                httpStatus,
+                new Dictionary<string, string>(),
+                ReadNames(document.RootElement)),
+            _ => throw new CyberPanelApiException(
+                command,
+                CyberPanelFailureKind.MalformedAnswer,
+                httpStatus,
+                "the answer is neither an object nor a list"),
         };
     }
 
@@ -38,11 +50,19 @@ internal static class CyberPanelReplyReader
         try
         {
             return JsonSerializer.Deserialize<List<CyberPanelWebsiteWire>>(text)
-                ?? throw new CyberPanelApiException(command, httpStatus, "the website list is empty");
+                ?? throw new CyberPanelApiException(
+                    command,
+                    CyberPanelFailureKind.MalformedAnswer,
+                    httpStatus,
+                    "the website list is empty");
         }
         catch (JsonException)
         {
-            throw new CyberPanelApiException(command, httpStatus, "the website list is not a JSON list");
+            throw new CyberPanelApiException(
+                command,
+                CyberPanelFailureKind.MalformedAnswer,
+                httpStatus,
+                "the website list is not a JSON list");
         }
     }
 
@@ -60,7 +80,7 @@ internal static class CyberPanelReplyReader
         }
         catch (JsonException)
         {
-            throw new CyberPanelApiException(command, httpStatus, NotJson);
+            throw new CyberPanelApiException(command, CyberPanelFailureKind.MalformedAnswer, httpStatus, NotJson);
         }
     }
 

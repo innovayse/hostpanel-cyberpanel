@@ -1,7 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Configuration;
 
-/// <summary>The CyberPanel API commands the plugin calls. Each one is a POST of a JSON body to <c>/api/{command}</c>.</summary>
-public static class CyberPanelCommands
+/// <summary>
+/// The CyberPanel API commands the plugin calls. Each one is a POST of a JSON body to <c>/api/{command}</c>.
+/// </summary>
+internal static class CyberPanelCommands
 {
     /// <summary>The path segment that holds every API command.</summary>
     public const string ApiPath = "api";

@@ -1,5 +1,6 @@
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Infrastructure;
 
@@ -13,7 +14,11 @@ public sealed class CyberPanelReplyReaderTests
     [Fact]
     public void Read_Object_FlattensTheScalars()
     {
-        var reply = CyberPanelReplyReader.Read(Command, 200, """{"status":1,"error_message":"None","ok":true,"nothing":null,"nested":{"a":1},"items":[1]}""");
+        const string body = """
+            {"status":1,"error_message":"None","ok":true,"nothing":null,"nested":{"a":1},"items":[1]}
+            """;
+
+        var reply = CyberPanelReplyReader.Read(Command, 200, body);
 
         Assert.Equal(200, reply.HttpStatus);
         Assert.Null(reply.Names);
@@ -37,17 +42,21 @@ public sealed class CyberPanelReplyReaderTests
         Assert.Empty(reply.Fields);
     }
 
-    /// <summary>A body that is not JSON, or whose top level is a scalar, is not the panel's answer and throws a message without the body.</summary>
+    /// <summary>
+    /// A body that is not JSON, or whose top level is a scalar, is not the panel's answer and throws a malformed
+    /// answer whose message does not hold the body.
+    /// </summary>
     /// <param name="body">The body.</param>
     [Theory]
     [InlineData("<html>secret-body-text</html>")]
     [InlineData("")]
     [InlineData("42")]
     [InlineData("\"text\"")]
-    public void Read_NotAnObjectOrList_Throws(string body)
+    public void Read_NotAnObjectOrList_ThrowsAMalformedAnswer(string body)
     {
         var failure = Assert.Throws<CyberPanelApiException>(() => CyberPanelReplyReader.Read(Command, 200, body));
 
+        Assert.Equal(CyberPanelFailureKind.MalformedAnswer, failure.Kind);
         Assert.Contains(Command, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-body-text", failure.Message, StringComparison.Ordinal);
     }
@@ -56,7 +65,12 @@ public sealed class CyberPanelReplyReaderTests
     [Fact]
     public void ReadWebsites_ReadsTheEntries()
     {
-        var websites = CyberPanelReplyReader.ReadWebsites(Command, 200, """[{"website":"example.test","php":"PHP 8.1","package":"starter","email":"a@b.test"},{"website":"shop.example.test"}]""");
+        const string text = """
+            [{"website":"example.test","php":"PHP 8.1","package":"starter","email":"a@b.test"},
+            {"website":"shop.example.test"}]
+            """;
+
+        var websites = CyberPanelReplyReader.ReadWebsites(Command, 200, text);
 
         Assert.Equal(2, websites.Count);
         Assert.Equal("example.test", websites[0].Website);
@@ -64,18 +78,23 @@ public sealed class CyberPanelReplyReaderTests
         Assert.Null(websites[1].Package);
     }
 
-    /// <summary>A website list that is not a JSON list throws.</summary>
+    /// <summary>A website list that is not a JSON list is a malformed answer.</summary>
     /// <param name="text">The text.</param>
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]
     [InlineData("{\"website\":\"example.test\"}")]
-    public void ReadWebsites_NotAList_Throws(string text)
+    public void ReadWebsites_NotAList_ThrowsAMalformedAnswer(string text)
     {
-        Assert.Throws<CyberPanelApiException>(() => CyberPanelReplyReader.ReadWebsites(Command, 200, text));
+        var failure = Assert.Throws<CyberPanelApiException>(
+            () => CyberPanelReplyReader.ReadWebsites(Command, 200, text));
+
+        Assert.Equal(CyberPanelFailureKind.MalformedAnswer, failure.Kind);
     }
 
-    /// <summary>The printed form of an answer carries counts only, because the connection test answers with a token.</summary>
+    /// <summary>
+    /// The printed form of an answer carries counts only, because the connection test answers with a token.
+    /// </summary>
     [Fact]
     public void ToString_NeverPrintsAMember()
     {

@@ -5,9 +5,10 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// <summary>
 /// The policy for every text that is sent to the panel. All values travel inside a JSON body, and a value is sent only
 /// when every character of it can be written there and read back unchanged. That rules out control characters, lone
-/// surrogates and the two non-characters U+FFFE and U+FFFF. A JSON writer throws on a lone surrogate, and a request that
-/// throws while it is built would be reported as an unreachable server and retried forever, so such a value is refused
-/// before anything is built or sent. Beyond that the panel's own naming rules apply and the plugin does not repeat them.
+/// surrogates and the two non-characters U+FFFE and U+FFFF. A JSON writer throws on a lone surrogate, and a request
+/// that throws while it is built would be reported as an unreachable server and retried forever, so such a value is
+/// refused before anything is built or sent. Beyond that the panel's own naming rules apply and the plugin does not
+/// repeat them.
 /// </summary>
 public static class CyberPanelInputRules
 {
@@ -19,7 +20,10 @@ public static class CyberPanelInputRules
 
     /// <summary>Tells whether a value may be sent to the panel.</summary>
     /// <param name="value">The value, or <see langword="null"/>.</param>
-    /// <returns><see langword="false"/> for a missing or empty value, and for one that holds a control character, a lone surrogate, U+FFFE or U+FFFF.</returns>
+    /// <returns>
+    /// <see langword="false"/> for a missing or empty value, and for one that holds a control character, a lone
+    /// surrogate, U+FFFE or U+FFFF.
+    /// </returns>
     public static bool IsSendable([NotNullWhen(true)] string? value)
     {
         if (string.IsNullOrEmpty(value))
