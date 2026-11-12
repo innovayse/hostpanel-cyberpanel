@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 2,
+  "id": "cyberpanel",
+  "name": "CyberPanel",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Hosting accounts on CyberPanel servers: create, suspend, unsuspend, terminate, change package and password.",
+  "type": "Provisioning",
+  "category": "Hosting / Provisioning",
+  "color": "#fe5706",
+  "tags": ["hosting", "provisioning", "control-panel", "cyberpanel", "openlitespeed"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.CyberPanel.Application.CyberPanelProvisioningProvider",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-cyberpanel#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-cyberpanel/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Provisioning",
+  "capabilities": [
+    "provisioningPanel"
+  ],
+  "serverModules": [
+    "cyberpanel"
+  ]
+}
