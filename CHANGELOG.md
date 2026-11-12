@@ -6,13 +6,26 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
 ### Changed
 
+- Built on `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`.
+- Panel requests and answers go through `PluginHttp`: the deadline of the headers and of the body, the size limit and
+  the final host check are the SDK's, and a refused or dropped connection, a timeout, an oversized answer or an answer
+  from another host is mapped to `CyberPanelApiException` in one place. The log names the kind of fault instead of the
+  exception type.
+- The client is created with `IPanelTransport.CreateClient(server)`, so the operator's "accept a self signed
+  certificate" setting works for CyberPanel servers.
+- The masked password of a new website prints with `SecretMask.Text` instead of a private copy of the mask.
 - The domain types of the plugin (account state, refusals, results and the like) are internal: nothing outside the
   plugin uses them.
 
 ### Added
 
+- Tests with the SDK contract checks `PluginHttpContract.AssertRedirectIsNotFollowedAsync` and
+  `PanelTransportContract.AssertSelfSignedIsRefusedByDefaultAsync` and
+  `AssertSelfSignedIsAcceptedForTheServerOnlyAsync`.
 - Tests of the connection test for a website list refused for a reason other than access denied, and for an unrecognised
   or still running listing.
 

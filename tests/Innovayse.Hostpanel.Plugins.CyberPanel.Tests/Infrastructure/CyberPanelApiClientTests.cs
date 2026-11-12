@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
@@ -35,7 +36,7 @@ public sealed class CyberPanelApiClientTests
         var endpoint = CyberPanelEndpoint.TryCreate(ProviderHarness.Server(secret))
             ?? throw new InvalidOperationException("The sample server must give an endpoint.");
         var http = new HttpClient(handler ?? _panel, disposeHandler: false);
-        return new CyberPanelApiClient(http, endpoint, _clock, _logs);
+        return new CyberPanelApiClient(http, endpoint, new PluginHttp(_clock), _logs);
     }
 
     /// <summary>Builds the sample website the create tests send.</summary>
@@ -129,7 +130,7 @@ public sealed class CyberPanelApiClientTests
     {
         var http = new HttpClient(_panel, disposeHandler: false);
         var endpoint = CyberPanelEndpoint.TryCreate(ProviderHarness.Server())!;
-        var client = new CyberPanelApiClient(http, endpoint, _clock, _logs);
+        var client = new CyberPanelApiClient(http, endpoint, new PluginHttp(_clock), _logs);
 
         client.Dispose();
 
@@ -577,7 +578,7 @@ public sealed class CyberPanelApiClientTests
 
     /// <summary>
     /// A panel that cannot be reached surfaces as a transport failure with no inner exception, because the outcome is
-    /// unknown and the transport's own text can name the address. Only the command and the fault's type are logged.
+    /// unknown and the transport's own text can name the address. Only the command and the kind of fault are logged.
     /// </summary>
     [Fact]
     public async Task Command_PanelOffline_IsTransportFailedWithoutTheFault()
@@ -589,13 +590,13 @@ public sealed class CyberPanelApiClientTests
         Assert.Null(failure.InnerException);
         Assert.DoesNotContain("cp.example.test", failure.Message, StringComparison.Ordinal);
         var line = Assert.Single(_logs.Lines);
-        Assert.Contains(nameof(HttpRequestException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("cp.example.test", line, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// A panel that does not send its headers in time, when the caller has not cancelled, is a timed-out failure with
-    /// no status and no inner exception, not a bare cancellation. Only the command and the fault's type are logged.
+    /// no status and no inner exception, not a bare cancellation. Only the command and the kind of fault are logged.
     /// </summary>
     [Fact]
     public async Task Command_HeadersThatNeverArrive_TimeOutWithoutTheFault()
@@ -608,7 +609,7 @@ public sealed class CyberPanelApiClientTests
         Assert.Null(failure.InnerException);
         Assert.DoesNotContain("fake panel", failure.Message, StringComparison.OrdinalIgnoreCase);
         var line = Assert.Single(_logs.Lines);
-        Assert.Contains(nameof(TaskCanceledException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.TimedOut), line, StringComparison.Ordinal);
         Assert.DoesNotContain("fake panel", line, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -625,7 +626,7 @@ public sealed class CyberPanelApiClientTests
 
         Assert.Null(failure.InnerException);
         var line = Assert.Single(_logs.Lines);
-        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("reset by the peer", line, StringComparison.Ordinal);
     }
 

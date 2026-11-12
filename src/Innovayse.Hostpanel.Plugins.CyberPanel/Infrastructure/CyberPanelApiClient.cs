@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
@@ -16,7 +17,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
 /// <summary>
 /// Calls one CyberPanel server's API over the client the host's transport provides, and disposes that client with
 /// itself. Every command is a POST of a JSON body that carries the API user's credentials, so no secret ever sits in an
-/// address. It logs the command, the HTTP status and the type of a transport fault, and nothing the panel said. A
+/// address. It logs the command, the HTTP status and the kind of a transport fault, and nothing the panel said. A
 /// refusal it understands is a result; a credential the panel does not accept, and every failure it cannot interpret,
 /// is a <see cref="CyberPanelApiException"/>, so the host retries instead of acting on a guess. The client never
 /// retries: a repeat is the host's decision.
@@ -27,16 +28,13 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     /// The most bytes of an answer the client reads; a longer answer is not the panel's API. The website list of a
     /// large server is the biggest answer.
     /// </summary>
-    public const long MaxResponseBytes = 16 * 1024 * 1024;
+    public const int MaxResponseBytes = 16 * 1024 * 1024;
 
-    /// <summary>
-    /// How long reading an answer's body may take, counted from the moment the headers arrived. The host's transport
-    /// bounds the wait for the headers; nothing else bounds a body that stops arriving.
-    /// </summary>
+    /// <summary>How long the answer's headers may take to arrive after the request is sent.</summary>
+    public static readonly TimeSpan HeadersTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long reading an answer's body may take, counted from the moment the headers arrived.</summary>
     public static readonly TimeSpan BodyTimeout = TimeSpan.FromSeconds(60);
-
-    /// <summary>The size of the buffer an answer is read through.</summary>
-    private const int ReadChunkBytes = 81920;
 
     /// <summary>The media type the plugin sends and asks the panel to answer in.</summary>
     private const string JsonMediaType = "application/json";
@@ -47,8 +45,8 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     /// <summary>Where the server answers and the credentials the commands are signed with.</summary>
     private readonly CyberPanelEndpoint _endpoint;
 
-    /// <summary>The clock the body deadline runs on.</summary>
-    private readonly TimeProvider _timeProvider;
+    /// <summary>Sends the requests and reads the answers with a deadline, a size limit and one kind of fault.</summary>
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>Structured logger; it never receives a credential, a name or a panel sentence.</summary>
     private readonly ILogger _logger;
@@ -56,17 +54,17 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     /// <summary>Initializes a new instance of the <see cref="CyberPanelApiClient"/> class.</summary>
     /// <param name="http">The client the host's transport created for this operation; disposed with this one.</param>
     /// <param name="endpoint">Where the server answers and the credentials to sign with.</param>
-    /// <param name="timeProvider">The clock the body deadline runs on.</param>
+    /// <param name="pluginHttp">Sends the requests and reads the answers with a deadline and a size limit.</param>
     /// <param name="logger">Structured logger.</param>
     public CyberPanelApiClient(
         HttpClient http,
         CyberPanelEndpoint endpoint,
-        TimeProvider timeProvider,
+        PluginHttp pluginHttp,
         ILogger logger)
     {
         _http = http;
         _endpoint = endpoint;
-        _timeProvider = timeProvider;
+        _pluginHttp = pluginHttp;
         _logger = logger;
     }
 
@@ -275,14 +273,6 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
         return new KeyValuePair<string, string>(name, value);
     }
 
-    /// <summary>Tells whether a fault is the connection failing rather than the panel answering.</summary>
-    /// <param name="ex">The fault.</param>
-    /// <returns><see langword="true"/> when the fault is a failed request or a broken stream.</returns>
-    private static bool IsTransportFault(Exception ex)
-    {
-        return ex is HttpRequestException or IOException;
-    }
-
     /// <summary>Builds the failure for an answer whose content is not what the command is known to answer.</summary>
     /// <param name="call">The command.</param>
     /// <param name="status">The HTTP status of the answer.</param>
@@ -304,24 +294,6 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
             CyberPanelFailureKind.CredentialsRejected,
             status,
             "the panel did not accept the saved credentials");
-    }
-
-    /// <summary>
-    /// Tells whether the answer was produced by the address the call was sent to: same scheme, host and port. A missing
-    /// request on the response means the origin cannot be told, so the answer is not trusted.
-    /// </summary>
-    /// <param name="response">The response, whose headers have arrived.</param>
-    /// <returns><see langword="true"/> when the answer came from the endpoint's own scheme, host and port.</returns>
-    private bool CameFrom(HttpResponseMessage response)
-    {
-        var answered = response.RequestMessage?.RequestUri;
-        return answered is not null
-            && Uri.Compare(
-                answered,
-                _endpoint.BaseAddress,
-                UriComponents.SchemeAndServer,
-                UriFormat.Unescaped,
-                StringComparison.OrdinalIgnoreCase) == 0;
     }
 
     /// <summary>Sends a command that returns nothing; the answer becomes accepted or a classified refusal.</summary>
@@ -411,26 +383,26 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     private async Task<CyberPanelReplyWire> SendAsync(CyberPanelCall call, CancellationToken ct)
     {
         using var message = BuildRequest(call);
-        using var response = await PostAsync(message, call.Command, ct);
-        var status = (int)response.StatusCode;
-
-        // A redirect to another host must not be followed: its answer is not the panel's, whatever status it carries,
-        // and its body is not read.
-        if (!CameFrom(response))
+        int? status = null;
+        try
         {
-            throw new CyberPanelApiException(
-                call.Command,
-                CyberPanelFailureKind.UnexpectedHost,
-                status,
-                "the answer did not come from the panel's address");
+            using var response = await _pluginHttp.SendAsync(_http, message, HeadersTimeout, ct);
+            status = (int)response.StatusCode;
+
+            // A redirect to another host must not be followed: its answer is not the panel's, whatever status it
+            // carries, and its body is not read.
+            PluginHttp.EnsureFinalHost(response, _endpoint.BaseAddress);
+            ThrowForStatus(call, response.StatusCode);
+
+            // The panel writes its refusals as JSON with a 4xx status too (a wrong user is a 400 or a 404 on the
+            // connection test), so the body is read for any status that is not decided above.
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, BodyTimeout, ct);
+            return CyberPanelReplyReader.Read(call.Command, status.Value, Encoding.UTF8.GetString(bytes));
         }
-
-        ThrowForStatus(call, response.StatusCode);
-
-        // The panel writes its refusals as JSON with a 4xx status too (a wrong user is a 400 or a 404 on the connection
-        // test), so the body is read for any status that is not decided above.
-        var text = await ReadBodyAsync(response, call.Command, ct);
-        return CyberPanelReplyReader.Read(call.Command, status, text);
+        catch (PluginHttpException ex)
+        {
+            throw Failure(call.Command, status, ex.Fault);
+        }
     }
 
     /// <summary>
@@ -490,125 +462,41 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     }
 
     /// <summary>
-    /// Sends the request and reads the headers of the answer, wrapping a failed connection and a wait the transport's
-    /// own timeout cut off.
-    /// </summary>
-    /// <param name="message">The request.</param>
-    /// <param name="command">The command that was called, for the failure.</param>
-    /// <param name="ct">Cancellation token of the caller.</param>
-    /// <returns>The response; the caller disposes it.</returns>
-    /// <exception cref="CyberPanelApiException">
-    /// The panel could not be reached, the connection broke, or the headers did not arrive in time.
-    /// </exception>
-    private async Task<HttpResponseMessage> PostAsync(HttpRequestMessage message, string command, CancellationToken ct)
-    {
-        try
-        {
-            return await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            // The caller did not cancel, so the client's own timeout fired: the outcome is unknown, not cancelled. The
-            // fault is dropped like a transport fault: only the command and its type are logged.
-            _logger.LogWarning(
-                "CyberPanel {Command} timed out waiting for the panel ({ErrorType}).",
-                command,
-                ex.GetType().Name);
-            throw new CyberPanelApiException(
-                command,
-                CyberPanelFailureKind.TimedOut,
-                null,
-                "the panel did not answer in time");
-        }
-        catch (Exception ex) when (IsTransportFault(ex))
-        {
-            throw TransportFailure(command, ex);
-        }
-    }
-
-    /// <summary>
-    /// Logs a failed connection and builds the failure that replaces it. The fault itself is dropped: its text and its
-    /// inner exceptions can name the address or a credential, so only the command and the fault's type are recorded.
+    /// Turns a fault <see cref="PluginHttp"/> reported into the failure the host retries on. The fault itself is
+    /// dropped: only the command and the kind of fault are logged, because the text of a transport fault can name the
+    /// address or a credential.
     /// </summary>
     /// <param name="command">The command that was called.</param>
-    /// <param name="fault">The connection fault.</param>
+    /// <param name="status">The HTTP status of the answer, or <see langword="null"/> when none had arrived.</param>
+    /// <param name="fault">The kind of fault.</param>
     /// <returns>The exception to throw, with no inner exception.</returns>
-    private CyberPanelApiException TransportFailure(string command, Exception fault)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fault"/> is not a known fault.</exception>
+    private CyberPanelApiException Failure(string command, int? status, PluginHttpFault fault)
     {
-        _logger.LogWarning(
-            "CyberPanel {Command} could not reach the panel ({ErrorType}).",
-            command,
-            fault.GetType().Name);
-        return new CyberPanelApiException(
-            command,
-            CyberPanelFailureKind.TransportFailed,
-            null,
-            "the connection to the panel failed");
-    }
-
-    /// <summary>
-    /// Reads an answer body as text, refusing one longer than <see cref="MaxResponseBytes"/> and one that does not
-    /// arrive within <see cref="BodyTimeout"/>. A declared length over the limit is refused before a byte is read.
-    /// </summary>
-    /// <param name="response">The response, whose headers have arrived; the body is still on the wire.</param>
-    /// <param name="command">The command that was called, for the failure message.</param>
-    /// <param name="ct">Cancellation token of the caller.</param>
-    /// <returns>The body, decoded as UTF-8.</returns>
-    /// <exception cref="CyberPanelApiException">
-    /// The body is longer than the limit, arrives too slowly, or the connection broke while it was read.
-    /// </exception>
-    private async Task<string> ReadBodyAsync(HttpResponseMessage response, string command, CancellationToken ct)
-    {
-        var status = (int)response.StatusCode;
-        if (response.Content.Headers.ContentLength > MaxResponseBytes)
+        _logger.LogWarning("CyberPanel {Command} could not get a usable answer ({Fault}).", command, fault);
+        return fault switch
         {
-            throw TooLarge(command, status);
-        }
-
-        using var deadline = new CancellationTokenSource(BodyTimeout, _timeProvider);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(linked.Token);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[ReadChunkBytes];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, linked.Token)) > 0)
-            {
-                if (buffer.Length + read > MaxResponseBytes)
-                {
-                    throw TooLarge(command, status);
-                }
-
-                buffer.Write(chunk, 0, read);
-            }
-
-            return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-        }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
-        {
-            throw new CyberPanelApiException(
+            PluginHttpFault.TooLarge => new CyberPanelApiException(
+                command,
+                CyberPanelFailureKind.ResponseTooLarge,
+                status,
+                "the answer is too large"),
+            PluginHttpFault.UnexpectedHost => new CyberPanelApiException(
+                command,
+                CyberPanelFailureKind.UnexpectedHost,
+                status,
+                "the answer did not come from the panel's address"),
+            PluginHttpFault.Transport => new CyberPanelApiException(
+                command,
+                CyberPanelFailureKind.TransportFailed,
+                status,
+                "the connection to the panel failed"),
+            PluginHttpFault.TimedOut => new CyberPanelApiException(
                 command,
                 CyberPanelFailureKind.TimedOut,
                 status,
-                "the answer did not arrive in time");
-        }
-        catch (Exception ex) when (IsTransportFault(ex))
-        {
-            throw TransportFailure(command, ex);
-        }
-    }
-
-    /// <summary>Builds the failure for an answer longer than the plugin reads.</summary>
-    /// <param name="command">The command that was called.</param>
-    /// <param name="status">The HTTP status of the answer.</param>
-    /// <returns>The exception to throw.</returns>
-    private static CyberPanelApiException TooLarge(string command, int status)
-    {
-        return new CyberPanelApiException(
-            command,
-            CyberPanelFailureKind.ResponseTooLarge,
-            status,
-            "the answer is too large");
+                "the panel did not answer in time"),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "Unknown plugin HTTP fault."),
+        };
     }
 }
