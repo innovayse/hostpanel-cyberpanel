@@ -3,7 +3,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// <summary>
 /// The rule for the user name of an account, checked before any request so an unusable name never reaches the panel.
 /// </summary>
-public static class CyberPanelUsernames
+internal static class CyberPanelUsernames
 {
     /// <summary>The most characters a user name may have.</summary>
     public const int MaxLength = 32;

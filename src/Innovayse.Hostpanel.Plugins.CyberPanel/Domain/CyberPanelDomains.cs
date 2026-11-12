@@ -4,7 +4,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// The rule for the primary domain of an account, checked before any request so an unusable name never reaches the
 /// panel. CyberPanel puts the domain on a command line when it creates the website, so only plain host names pass.
 /// </summary>
-public static class CyberPanelDomains
+internal static class CyberPanelDomains
 {
     /// <summary>The most characters a domain name may have.</summary>
     public const int MaxLength = 253;

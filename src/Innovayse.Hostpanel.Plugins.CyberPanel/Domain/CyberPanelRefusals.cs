@@ -8,7 +8,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// that CyberPanel's own source writes are known; any other sentence is not classified, so the caller does not guess a
 /// reason for a failure it does not understand.
 /// </summary>
-public static class CyberPanelRefusals
+internal static class CyberPanelRefusals
 {
     /// <summary>
     /// The shortest caller value that is removed from a sentence. A shorter one (a package named <c>a</c>) would cut a

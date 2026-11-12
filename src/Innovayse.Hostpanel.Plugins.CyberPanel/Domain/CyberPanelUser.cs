@@ -5,4 +5,4 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// <see langword="true"/> for an administrator of the panel, which is never a hosting account and which the plugin
 /// never changes or removes.
 /// </param>
-public sealed record CyberPanelUser(bool IsAdministrator);
+internal sealed record CyberPanelUser(bool IsAdministrator);

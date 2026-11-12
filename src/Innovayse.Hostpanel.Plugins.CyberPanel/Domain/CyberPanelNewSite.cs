@@ -11,7 +11,7 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 /// <param name="Email">The contact address of the website; already checked by <see cref="CyberPanelEmails"/>.</param>
 /// <param name="Domain">The domain of the website; already checked by <see cref="CyberPanelDomains"/>.</param>
 /// <param name="PackageName">The package to create the website on, as CyberPanel names it.</param>
-public sealed record CyberPanelNewSite(
+internal sealed record CyberPanelNewSite(
     string Username,
     string Password,
     string Email,
