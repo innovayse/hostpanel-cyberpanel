@@ -10,7 +10,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
-- Built on `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`. The plugin needs a host of 3.7.0 or newer (`minHostVersion`).
+- Built on `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`.
 - Panel requests and answers go through `PluginHttp`: the deadline of the headers and of the body, the size limit and
   the final host check are the SDK's, and a refused or dropped connection, a timeout, an oversized answer or an answer
   from another host is mapped to `CyberPanelApiException` in one place. The log names the kind of fault instead of the
