@@ -144,7 +144,7 @@ public sealed class CyberPanelFailureTests
     {
         var body = new ScriptedBodyStream(0, stallAtEnd: true);
         Harness.Panel.ForcedStream = body;
-        Harness.Panel.ForcedContentLength = CyberPanelApiClient.MaxResponseBytes + 1;
+        Harness.Panel.ForcedContentLength = CyberPanelChannel.MaxResponseBytes + 1;
 
         await EveryOperationFailsWithAsync(Harness.Provider, CyberPanelFailureKind.ResponseTooLarge);
 

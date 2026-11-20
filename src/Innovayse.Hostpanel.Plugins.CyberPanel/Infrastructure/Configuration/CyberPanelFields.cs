@@ -9,10 +9,10 @@ internal static class CyberPanelFields
     /// <summary>The request member that holds the API user's password, for most commands.</summary>
     public const string AdminPassword = "adminPass";
 
-    /// <summary>The request member that holds the API user, for the website list command.</summary>
+    /// <summary>The request member that holds the API user, for the version and website list commands.</summary>
     public const string LoginUser = UsernameMember;
 
-    /// <summary>The request member that holds the API user's password, for the website list command.</summary>
+    /// <summary>The request member that holds the API user's password, for the version and website list commands.</summary>
     public const string LoginPassword = "password";
 
     /// <summary>The request member that names the user to read.</summary>
@@ -53,6 +53,15 @@ internal static class CyberPanelFields
 
     /// <summary>The reply member of the connection test.</summary>
     public const string VerifyConnectionStatus = "verifyConn";
+
+    /// <summary>The reply member of the version command: 1 when the version is given.</summary>
+    public const string VersionStatus = "getVersion";
+
+    /// <summary>The reply member of the version command that holds the release, for example <c>2.3</c>.</summary>
+    public const string CurrentVersion = "currentVersion";
+
+    /// <summary>The reply member of the version command that holds the build, for example <c>5</c>.</summary>
+    public const string Build = "build";
 
     /// <summary>The reply member of the website list command.</summary>
     public const string ListWebsitesStatus = "fetchStatus";
@@ -96,7 +105,7 @@ internal static class CyberPanelFields
     public const string UserMissing = "User does not exists.";
 
     /// <summary>
-    /// The member name <c>username</c>, written once: the website list command reads the API user from it, and the user
+    /// The member name <c>username</c>, written once: the version and website list commands read the API user from it, and the user
     /// lookup reads the user to look up from it. The two public constants above give each use its own name.
     /// </summary>
     private const string UsernameMember = "username";

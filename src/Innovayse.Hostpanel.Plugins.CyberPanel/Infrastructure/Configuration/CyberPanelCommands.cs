@@ -11,6 +11,9 @@ internal static class CyberPanelCommands
     /// <summary>Tests the credentials.</summary>
     public const string VerifyConnection = "verifyConn";
 
+    /// <summary>Reads the version of the panel.</summary>
+    public const string Version = "cyberPanelVersion";
+
     /// <summary>Lists every website of the panel with its package.</summary>
     public const string ListWebsites = "fetchAccountsFromRemoteServer";
 

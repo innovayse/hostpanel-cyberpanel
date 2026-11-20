@@ -115,6 +115,36 @@ public sealed class CyberPanelApiClientTests
         Assert.DoesNotContain("adminUser", body.Keys);
     }
 
+    /// <summary>The version command is signed with the member names that command reads and joins release and build.</summary>
+    [Fact]
+    public async Task ReadVersion_SignsWithTheLoginMembersAndJoinsReleaseAndBuild()
+    {
+        var version = await Client().ReadVersionAsync(CancellationToken.None);
+
+        Assert.Equal("2.3.5", version);
+        var body = Assert.Single(_panel.Requests).Body;
+        Assert.Equal("cyberPanelVersion", Assert.Single(_panel.Requests).Command);
+        Assert.Equal("admin", body["username"]);
+        Assert.Equal(FakeCyberPanel.AdminSecret, body["password"]);
+        Assert.DoesNotContain("adminUser", body.Keys);
+    }
+
+    /// <summary>A panel that refuses the version command for a reason other than the credentials reports no version.</summary>
+    [Fact]
+    public async Task ReadVersion_PanelRefuses_IsNull()
+    {
+        _panel.RefuseWith["cyberPanelVersion"] = "Version information is not available.";
+
+        Assert.Null(await Client().ReadVersionAsync(CancellationToken.None));
+    }
+
+    /// <summary>A panel that says the credentials are not accepted on the version command is not a usable panel.</summary>
+    [Fact]
+    public async Task ReadVersion_CredentialsRejected_Throws()
+    {
+        await FailsAsync(CyberPanelFailureKind.CredentialsRejected, () => Client("wrong-password").ReadVersionAsync(CancellationToken.None));
+    }
+
     /// <summary>The user lookup names the user in the same member the website list reads the API user from.</summary>
     [Fact]
     public async Task FindUser_NamesTheUserInTheUsernameMember()
@@ -480,7 +510,7 @@ public sealed class CyberPanelApiClientTests
     {
         var body = new ScriptedBodyStream(0, stallAtEnd: true);
         _panel.ForcedStream = body;
-        _panel.ForcedContentLength = CyberPanelApiClient.MaxResponseBytes + 1;
+        _panel.ForcedContentLength = CyberPanelChannel.MaxResponseBytes + 1;
 
         await FailsAsync(CyberPanelFailureKind.ResponseTooLarge, ListWebsitesCall);
 
@@ -494,7 +524,7 @@ public sealed class CyberPanelApiClientTests
     [Fact]
     public async Task Command_StreamedAnswerOverTheLimit_IsTooLarge()
     {
-        _panel.ForcedStream = new ScriptedBodyStream(CyberPanelApiClient.MaxResponseBytes + 1, stallAtEnd: false);
+        _panel.ForcedStream = new ScriptedBodyStream(CyberPanelChannel.MaxResponseBytes + 1, stallAtEnd: false);
 
         await FailsAsync(CyberPanelFailureKind.ResponseTooLarge, ListWebsitesCall);
     }
@@ -506,7 +536,7 @@ public sealed class CyberPanelApiClientTests
     [Fact]
     public async Task Command_StreamedAnswerAtTheLimit_IsReadInFull()
     {
-        _panel.ForcedStream = new ScriptedBodyStream(CyberPanelApiClient.MaxResponseBytes, stallAtEnd: false);
+        _panel.ForcedStream = new ScriptedBodyStream(CyberPanelChannel.MaxResponseBytes, stallAtEnd: false);
 
         await FailsAsync(CyberPanelFailureKind.MalformedAnswer, ListWebsitesCall);
     }
@@ -523,7 +553,7 @@ public sealed class CyberPanelApiClientTests
         var call = Client().ListWebsitesAsync(CancellationToken.None);
         await body.Stalled;
 
-        _clock.Advance(CyberPanelApiClient.BodyTimeout + TimeSpan.FromSeconds(1));
+        _clock.Advance(CyberPanelChannel.BodyTimeout + TimeSpan.FromSeconds(1));
 
         await FailsAsync(CyberPanelFailureKind.TimedOut, () => call);
     }
@@ -540,7 +570,7 @@ public sealed class CyberPanelApiClientTests
         var call = Client().ListWebsitesAsync(CancellationToken.None);
         await body.Stalled;
 
-        _clock.Advance(CyberPanelApiClient.BodyTimeout - TimeSpan.FromSeconds(1));
+        _clock.Advance(CyberPanelChannel.BodyTimeout - TimeSpan.FromSeconds(1));
 
         Assert.False(call.IsCompleted);
         _clock.Advance(TimeSpan.FromSeconds(2));

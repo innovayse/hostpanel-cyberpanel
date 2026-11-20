@@ -25,6 +25,16 @@ internal interface ICyberPanelApi
     /// </exception>
     Task VerifyConnectionAsync(CancellationToken ct);
 
+    /// <summary>Reads the version of the panel.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The version as <c>release.build</c>, or <see langword="null"/> when the panel does not give one.
+    /// </returns>
+    /// <exception cref="CyberPanelApiException">
+    /// The panel could not be reached, rejected the credentials or did not answer as its API does.
+    /// </exception>
+    Task<string?> ReadVersionAsync(CancellationToken ct);
+
     /// <summary>Lists every website the panel holds.</summary>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The websites, or a refusal.</returns>

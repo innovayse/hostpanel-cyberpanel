@@ -6,6 +6,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- The connection test reports the panel version from `cyberPanelVersion`, as the release and the build joined with a dot. A panel that does not give its version is still connected.
+
+### Changed
+
+- The entry point `CyberPanelProvisioningProvider` hands each operation to its own class under `Application/Operations/` (create, terminate, suspend, package change, password change and connection test), and the shared guards moved to `CyberPanelAccountReader`.
+- The HTTP exchange moved from `CyberPanelApiClient` to the new `CyberPanelChannel`; the client keeps the commands and the reading of their answers.
+- The README and `rules/plugin.md` describe the real package layout, where `plugin.json` and `assets/icon.svg` live in the project folder, and say why the plugin declares no settings. The README now says which SDK version the note about the missing password member refers to.
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed
