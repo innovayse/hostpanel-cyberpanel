@@ -28,7 +28,7 @@ digits, starting with a letter, 32 at most. A reference that does not have this 
 | Terminate | `deleteWebsite`, `submitUserDeletion` | The website is deleted, then its owner. An account whose user does not exist is `AlreadyApplied` and no website is deleted, even when the domain is listed. A refusal over something that is still there is `Refused`. A user that is an administrator is never deleted. |
 | Change package | `changePackageAPI` | Acts only on an account whose user exists and is not an administrator and whose website is listed; otherwise `NotFound` (an administrator is refused as `Other`). A website already on the package is `AlreadyApplied`, before the package list is read. Otherwise the package must be in `listPackage`. |
 | Change password | `changeUserPassAPI` | Sets the password of the owner. A user that does not exist is `NotFound`; a user that is an administrator is refused as `Other`. |
-| Test connection | `verifyConn`, `fetchAccountsFromRemoteServer` | Answers for every failure instead of throwing, decided by the kind of the failure: credentials the panel did not accept are `AuthenticationFailed`, any other failure of the call (no connection, a timeout, an answer from another host, a status or a body that is not the panel's API) is `Unreachable`. A cancellation the host asked for is not an answer and passes through. The count is the number of websites. The version is not reported. |
+| Test connection | `verifyConn`, `cyberPanelVersion`, `fetchAccountsFromRemoteServer` | Answers for every failure instead of throwing, decided by the kind of the failure: credentials the panel did not accept are `AuthenticationFailed`, any other failure of the call (no connection, a timeout, an answer from another host, a status or a body that is not the panel's API) is `Unreachable`. A cancellation the host asked for is not an answer and passes through. The count is the number of websites. The version is the release and the build `cyberPanelVersion` reports, joined with a dot (for example `2.3.5`); a panel that does not give one is still connected and reports no version, while credentials it rejects on that call fail the test like on any other. |
 | Single sign on | none | `NotSupported`. |
 | Usage | none | `NotSupported`. |
 | List accounts | none | `NotSupported`. |
@@ -88,8 +88,8 @@ customer, so the host must never give one user name to two customers.
 
 ### What CyberPanel's API cannot do
 
-- **State of a website.** There is no call that reads whether a website is suspended, so suspend and unsuspend answer `Succeeded`
-  on every call, never `AlreadyApplied`.
+- **State of a website.** There is no call that reads whether a website is suspended (the routes of `api/urls.py` hold no status
+  read, and no `fetchAccountStatus`), so suspend and unsuspend answer `Succeeded` on every call, never `AlreadyApplied`.
 - **Usage.** No call reports disk or traffic.
 - **Single sign on.** The only login call (`loginAPI`) takes the account's own password and answers with a session cookie and a
   redirect, not with a link.
@@ -116,7 +116,8 @@ and API. CyberPanel is reached over HTTPS when the server's SSL setting is on.
 
 ## Settings
 
-None. Everything the plugin needs arrives with the server.
+None, so `plugin.json` has no `settings` and no `locales`: there is nothing to show an operator in three languages. Everything the
+plugin needs arrives with the server (address, port, SSL switch, API user and password).
 
 ## Assumptions to verify against a real CyberPanel
 
@@ -129,7 +130,7 @@ against a live CyberPanel. Check these on a test server before the first release
   package list), `createWebSiteStatus`, `websiteStatus`, `websiteDeleteStatus`, `deleteStatus`, `changePackage` and
   `changeStatus`, each `1` when the command was carried out.
 - `listPackage` answers a JSON list of package names, and a refusal as an object.
-- `fetchAccountsFromRemoteServer` takes the API user in `username` and `password` (not `adminUser` and `adminPass`) and answers
+- `cyberPanelVersion` and `fetchAccountsFromRemoteServer` take the API user in `username` and `password` (not `adminUser` and `adminPass`; confirmed in `api/views.py`, where both read them through `get_api_admin`). The list command answers
   `data` as a text that is itself a JSON list of `{website, php, package, email}`. It lists every website of the panel, not only the
   ones of the API user.
 - `getUserInfo` answers `adminStatus` as `1` for an administrator, and `User does not exists.` for a missing user.
@@ -157,8 +158,9 @@ The plugin is built to the SDK contract. Checked again on 2026-11-12 against the
 - `ProvisioningProviderFactory` and `ServerConnectionTester` still build the built-in panel providers only and do not look for
   plugin panels, `ServerModule` is a fixed enum with no CyberPanel value, and the manifest's `serverModules` ids are read by no
   host code.
-- `PanelServerConnection` has user, API token and access hash members but no password, so the API user's password must be put
-  in the API token field.
+- `PanelServerConnection` of the pinned SDK (3.7.0) has user, API token and access hash members but no password, so the API user's
+  password must be put in the API token field. Later SDK versions add a password member; this plugin does not use it until the
+  pin moves.
 
 Until the host closes these, the plugin is exercised only by its tests, which use a fake panel behind a fake transport.
 
@@ -171,7 +173,10 @@ dotnet test --no-build
 
 The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`.
 
-Read `rules/` before changing anything. Releases are described in `rules/plugin.md`.
+Read `rules/` before changing anything. Releases and the package folder are described in `rules/plugin.md`.
+
+The layout differs from some sibling plugins on purpose: `plugin.json` and `assets/icon.svg` sit in the project folder
+`src/Innovayse.Hostpanel.Plugins.CyberPanel/`, next to the code that ships them, and `release.yml` stages the package from there.
 
 ## Brand assets
 

@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
-using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -31,8 +28,9 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 /// same on a repeat, and usage, single sign on and the account listing are answered as not supported.
 /// </para>
 /// <para>
-/// A refusal is answered only when the panel's sentence is one the plugin knows. A failure it does not understand is
-/// thrown, so the host retries. The panel's sentences are never returned or logged.
+/// This class is the entry point: it builds the client of a server and hands each operation to the class that owns it,
+/// in <c>Operations/</c>. A refusal is answered only when the panel's sentence is one the plugin knows. A failure it does
+/// not understand is thrown, so the host retries. The panel's sentences are never returned or logged.
 /// </para>
 /// </remarks>
 public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
@@ -45,6 +43,24 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
 
     /// <summary>The clock the clients' deadlines run on.</summary>
     private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates accounts.</summary>
+    private readonly CyberPanelAccountCreation _creation;
+
+    /// <summary>Removes accounts.</summary>
+    private readonly CyberPanelAccountTermination _termination;
+
+    /// <summary>Moves websites to another package.</summary>
+    private readonly CyberPanelPackageChange _packageChange;
+
+    /// <summary>Sets the password of an account's owner.</summary>
+    private readonly CyberPanelPasswordChange _passwordChange;
+
+    /// <summary>Suspends and activates websites.</summary>
+    private readonly CyberPanelWebsiteSuspension _suspension;
+
+    /// <summary>Tests the connection to a server.</summary>
+    private readonly CyberPanelConnectionTest _connectionTest;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">The configuration the host composed for this plugin; no server data in it.</param>
@@ -72,17 +88,18 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     {
         _transport = transport;
         _timeProvider = timeProvider;
+        _creation = new CyberPanelAccountCreation(logger);
+        _termination = new CyberPanelAccountTermination(logger);
+        _packageChange = new CyberPanelPackageChange();
+        _passwordChange = new CyberPanelPasswordChange();
+        _suspension = new CyberPanelWebsiteSuspension();
+        _connectionTest = new CyberPanelConnectionTest(logger);
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// An existing user without a website is taken as a create that was started and not finished, and the website is
-    /// created for it. The panel offers no way to tell that user from one of another customer, so the host must never
-    /// give one user name to two customers.
-    /// </remarks>
     public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
     {
-        if (InputRefusal(context) is { } invalid)
+        if (CyberPanelAccountCreation.InputRefusal(context) is { } invalid)
         {
             Logger.LogWarning(
                 "CyberPanel create for service {ServiceId} was refused before any request ({Reason}).",
@@ -103,74 +120,9 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
         }
 
         using var api = ApiFor(context.Server);
-        if (api is null)
-        {
-            return PanelCreateResult.Refused(PanelRefusalReason.Other);
-        }
-
-        var reference = new CyberPanelAccountRef(context.Username, context.DomainName);
-        var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
-        {
-            return PanelCreateResult.Refused(listing);
-        }
-
-        var account = found.Value;
-        if (account.IsAdministrator)
-        {
-            return PanelCreateResult.Refused(PanelRefusalReason.UsernameInvalid);
-        }
-
-        // An account that exists is answered before the package is looked at: a repeat must stay a success when the
-        // package has left the list since.
-        if (account.Website is { } existing)
-        {
-            // A website with no user of this name is hosted under another account.
-            return account.User is null
-                ? PanelCreateResult.Refused(PanelRefusalReason.DomainInvalid)
-                : PanelCreateResult.AlreadyExists(reference.Text, existing.Domain, api.ControlPanelUrl);
-        }
-
-        var packages = await api.ListPackagesAsync(ct);
-        if (packages.Refusal is { } packaging)
-        {
-            return PanelCreateResult.Refused(packaging);
-        }
-
-        if (!packages.Value.Contains(context.Package.Name, StringComparer.Ordinal))
-        {
-            return PanelCreateResult.Refused(PanelRefusalReason.PackageUnknown);
-        }
-
-        // A user that exists without its website is a create that stopped half way, or one that has not registered its
-        // website yet: the panel finishes a create in the background and the API cannot tell the two apart. The panel
-        // takes the existing user and adds the website, and its worker stops when the website or its virtual host
-        // directory is already there.
-        var created = await api.CreateWebsiteAsync(
-            new CyberPanelNewSite(context.Username, context.Password, email, context.DomainName, context.Package.Name),
-            ct);
-        if (created.Refusal is not { } refusal)
-        {
-            Logger.LogInformation(
-                "CyberPanel account created for service {ServiceId} on server {ServerId}.",
-                context.Service.ServiceId,
-                context.Server.ServerId);
-            return PanelCreateResult.Created(reference.Text, api.ControlPanelUrl);
-        }
-
-        // The answer of an earlier attempt may have been lost, or a concurrent attempt may have won: a refusal is only
-        // final when the account is still not there.
-        var after = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (after.Refusal is null && after.Value is { User: not null, Website: { } won })
-        {
-            return PanelCreateResult.AlreadyExists(reference.Text, won.Domain, api.ControlPanelUrl);
-        }
-
-        Logger.LogWarning(
-            "CyberPanel refused to create the account of service {ServiceId} ({Reason}).",
-            context.Service.ServiceId,
-            refusal);
-        return PanelCreateResult.Refused(refusal);
+        return api is null
+            ? PanelCreateResult.Refused(PanelRefusalReason.Other)
+            : await _creation.RunAsync(api, context, email, ct);
     }
 
     /// <inheritdoc/>
@@ -189,73 +141,21 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     public async Task<PanelActionResult> TerminateAccountAsync(PanelTerminateContext context, CancellationToken ct)
     {
         // A reference the plugin never handed out names no account, and an account that is not there is already gone.
-        if (!TryReference(context.Service, out var reference))
+        if (CyberPanelAccountRef.TryParse(context.Service.ProvisioningRef) is not { } reference)
         {
             return PanelActionResult.AlreadyDone();
         }
 
         using var api = ApiFor(context.Server);
-        if (api is null)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
-        {
-            return PanelActionResult.Refused(listing);
-        }
-
-        // An administrator is never removed through a service's reference.
-        var account = found.Value;
-        if (account.IsAdministrator)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        // Without the user there is no account, and a website listed under the domain is hosted under another account:
-        // it is not deleted.
-        if (account.User is null)
-        {
-            return PanelActionResult.AlreadyDone();
-        }
-
-        var removed = false;
-        if (account.Website is not null)
-        {
-            var deleted = await api.DeleteWebsiteAsync(reference.Domain, ct);
-            if (deleted.Refusal is { } refusal && await WebsiteStillExistsAsync(api, reference.Domain, ct))
-            {
-                return PanelActionResult.Refused(refusal);
-            }
-
-            removed = true;
-        }
-
-        // The panel may remove the owner together with its last website, so the owner is looked up again.
-        if (await api.FindUserAsync(reference.Username, ct) is not null)
-        {
-            var deleted = await api.DeleteUserAsync(reference.Username, ct);
-            if (deleted.Refusal is { } refusal && await api.FindUserAsync(reference.Username, ct) is not null)
-            {
-                return PanelActionResult.Refused(refusal);
-            }
-
-            removed = true;
-        }
-
-        if (removed)
-        {
-            Logger.LogInformation("CyberPanel account of service {ServiceId} terminated.", context.Service.ServiceId);
-        }
-
-        return removed ? PanelActionResult.Done() : PanelActionResult.AlreadyDone();
+        return api is null
+            ? PanelActionResult.Refused(PanelRefusalReason.Other)
+            : await _termination.RunAsync(api, reference, context.Service, ct);
     }
 
     /// <inheritdoc/>
     public async Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
     {
-        if (!TryReference(context.Service, out var reference))
+        if (CyberPanelAccountRef.TryParse(context.Service.ProvisioningRef) is not { } reference)
         {
             return PanelActionResult.NotFound();
         }
@@ -267,66 +167,15 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
         }
 
         using var api = ApiFor(context.Server);
-        if (api is null)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
-        {
-            return PanelActionResult.Refused(listing);
-        }
-
-        if (Unfit(found.Value) is { } unfit)
-        {
-            return unfit;
-        }
-
-        // Answered before the package list is read: a website already on the package stays done when the list no longer
-        // holds it.
-        if (string.Equals(found.Value.Website?.PackageName, package, StringComparison.Ordinal))
-        {
-            return PanelActionResult.AlreadyDone();
-        }
-
-        var packages = await api.ListPackagesAsync(ct);
-        if (packages.Refusal is { } packaging)
-        {
-            return PanelActionResult.Refused(packaging);
-        }
-
-        if (!packages.Value.Contains(package, StringComparer.Ordinal))
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
-        }
-
-        var changed = await api.ChangePackageAsync(reference.Domain, package, ct);
-        if (changed.Refusal is not { } refusal)
-        {
-            return PanelActionResult.Done();
-        }
-
-        // The answer may have been an error although the panel did it: read the website again before refusing.
-        var after = await api.ListWebsitesAsync(ct);
-        if (after.Refusal is not null)
-        {
-            return PanelActionResult.Refused(refusal);
-        }
-
-        return CyberPanelAccountReader.FindWebsite(after.Value, reference.Domain) switch
-        {
-            null => PanelActionResult.NotFound(),
-            { } moved when string.Equals(moved.PackageName, package, StringComparison.Ordinal)
-                => PanelActionResult.AlreadyDone(),
-            _ => PanelActionResult.Refused(refusal),
-        };
+        return api is null
+            ? PanelActionResult.Refused(PanelRefusalReason.Other)
+            : await _packageChange.RunAsync(api, reference, package, ct);
     }
 
     /// <inheritdoc/>
     public async Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
     {
-        if (!TryReference(context.Service, out var reference))
+        if (CyberPanelAccountRef.TryParse(context.Service.ProvisioningRef) is not { } reference)
         {
             return PanelActionResult.NotFound();
         }
@@ -337,25 +186,9 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
         }
 
         using var api = ApiFor(context.Server);
-        if (api is null)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        var user = await api.FindUserAsync(reference.Username, ct);
-        if (user is null)
-        {
-            return PanelActionResult.NotFound();
-        }
-
-        // The password of an administrator is never set through a service's reference.
-        if (user.IsAdministrator)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        var changed = await api.ChangePasswordAsync(reference.Username, context.NewPassword, ct);
-        return changed.Refusal is { } refusal ? PanelActionResult.Refused(refusal) : PanelActionResult.Done();
+        return api is null
+            ? PanelActionResult.Refused(PanelRefusalReason.Other)
+            : await _passwordChange.RunAsync(api, reference, context.NewPassword, ct);
     }
 
     /// <inheritdoc/>
@@ -376,47 +209,14 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// The outcome of a failed test is decided by the kind of the failure only, never by catching what is not
-    /// understood: a cancellation the host asked for, and a fault of the plugin itself, are not an answer about the
-    /// panel and propagate.
-    /// </remarks>
     public async Task<PanelConnectionTestResult> TestConnectionAsync(
         PanelTestConnectionContext context,
         CancellationToken ct)
     {
         using var api = ApiFor(context.Server);
-        if (api is null)
-        {
-            return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
-        }
-
-        try
-        {
-            await api.VerifyConnectionAsync(ct);
-            var websites = await api.ListWebsitesAsync(ct);
-            if (websites.Refusal is not { } refusal)
-            {
-                return PanelConnectionTestResult.Connected(null, websites.Value.Count);
-            }
-
-            // Credentials the panel will not let list websites are an authentication failure; any other refusal means
-            // the panel did not answer as a CyberPanel API does.
-            return PanelConnectionTestResult.Failed(
-                refusal == PanelRefusalReason.AccessDenied
-                    ? PanelConnectionOutcome.AuthenticationFailed
-                    : PanelConnectionOutcome.Unreachable);
-        }
-        catch (CyberPanelApiException ex)
-        {
-            // Finding out that the panel cannot be used is this operation's purpose, so it answers instead of throwing.
-            // Only the kind is logged: the message and the fault behind it are never kept.
-            Logger.LogWarning(
-                "CyberPanel connection test failed for server {ServerId} ({Kind}).",
-                context.Server.ServerId,
-                ex.Kind);
-            return PanelConnectionTestResult.Failed(OutcomeOf(ex.Kind));
-        }
+        return api is null
+            ? PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured)
+            : await _connectionTest.RunAsync(api, context.Server.ServerId, ct);
     }
 
     /// <inheritdoc/>
@@ -427,102 +227,6 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
         return Task.FromResult(PanelAccountListResult.NotSupported());
-    }
-
-    /// <summary>Checks the user name, password, domain and package of a create before any request.</summary>
-    /// <param name="context">The create.</param>
-    /// <returns>
-    /// The reason to refuse with, each input against the reason that fits it, or <see langword="null"/> when every
-    /// input can be sent.
-    /// </returns>
-    private static PanelRefusalReason? InputRefusal(PanelCreateAccountContext context)
-    {
-        if (!CyberPanelUsernames.IsValid(context.Username))
-        {
-            return PanelRefusalReason.UsernameInvalid;
-        }
-
-        if (!CyberPanelInputRules.IsSendable(context.Password))
-        {
-            return PanelRefusalReason.PasswordRejected;
-        }
-
-        if (!CyberPanelDomains.IsValid(context.DomainName))
-        {
-            return PanelRefusalReason.DomainInvalid;
-        }
-
-        return CyberPanelInputRules.IsSendable(context.Package.Name) ? null : PanelRefusalReason.PackageUnknown;
-    }
-
-    /// <summary>Reads the reference of a service whose account exists.</summary>
-    /// <param name="service">The service.</param>
-    /// <param name="reference">The reference the create returned.</param>
-    /// <returns>
-    /// <see langword="true"/> when <paramref name="reference"/> is set; <see langword="false"/> when the service holds
-    /// no reference the plugin could have handed out.
-    /// </returns>
-    private static bool TryReference(PanelService service, [NotNullWhen(true)] out CyberPanelAccountRef? reference)
-    {
-        reference = CyberPanelAccountRef.TryParse(service.ProvisioningRef);
-        return reference is not null;
-    }
-
-    /// <summary>
-    /// Decides whether an account may be acted on: its user must exist and not be an administrator, and its website
-    /// must be listed. A website listed without the user is hosted under another account and is never touched.
-    /// </summary>
-    /// <param name="account">What the panel holds for the reference.</param>
-    /// <returns>
-    /// The result that ends the operation, or <see langword="null"/> when the account is the one the reference names.
-    /// </returns>
-    private static PanelActionResult? Unfit(CyberPanelAccountState account)
-    {
-        if (account.IsAdministrator)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        return account.IsHosted ? null : PanelActionResult.NotFound();
-    }
-
-    /// <summary>Maps the kind of a failed call to the outcome the connection test reports.</summary>
-    /// <param name="kind">Why the call failed.</param>
-    /// <returns>
-    /// <see cref="PanelConnectionOutcome.AuthenticationFailed"/> for credentials the panel did not accept, otherwise
-    /// <see cref="PanelConnectionOutcome.Unreachable"/>: the panel gave no usable answer.
-    /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException">The kind is not one the plugin defines.</exception>
-    private static PanelConnectionOutcome OutcomeOf(CyberPanelFailureKind kind)
-    {
-        return kind switch
-        {
-            CyberPanelFailureKind.CredentialsRejected => PanelConnectionOutcome.AuthenticationFailed,
-            CyberPanelFailureKind.UnexpectedStatus
-                or CyberPanelFailureKind.AccessDenied
-                or CyberPanelFailureKind.ResponseTooLarge
-                or CyberPanelFailureKind.TimedOut
-                or CyberPanelFailureKind.MalformedAnswer
-                or CyberPanelFailureKind.UnrecognisedRefusal
-                or CyberPanelFailureKind.StillRunning
-                or CyberPanelFailureKind.TransportFailed
-                or CyberPanelFailureKind.UnexpectedHost => PanelConnectionOutcome.Unreachable,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The failure kind is not defined."),
-        };
-    }
-
-    /// <summary>Tells whether the panel still lists a website, after a command to remove it was refused.</summary>
-    /// <param name="api">The client of the server.</param>
-    /// <param name="domain">The domain of the website.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>
-    /// <see langword="false"/> only when the panel lists the websites and the domain is not among them; when the
-    /// listing is refused the website is taken to be still there.
-    /// </returns>
-    private static async Task<bool> WebsiteStillExistsAsync(ICyberPanelApi api, string domain, CancellationToken ct)
-    {
-        var websites = await api.ListWebsitesAsync(ct);
-        return websites.Refusal is not null || CyberPanelAccountReader.FindWebsite(websites.Value, domain) is not null;
     }
 
     /// <summary>Builds the client for a server.</summary>
@@ -562,37 +266,14 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
         bool suspended,
         CancellationToken ct)
     {
-        if (!TryReference(service, out var reference))
+        if (CyberPanelAccountRef.TryParse(service.ProvisioningRef) is not { } reference)
         {
             return PanelActionResult.NotFound();
         }
 
         using var api = ApiFor(server);
-        if (api is null)
-        {
-            return PanelActionResult.Refused(PanelRefusalReason.Other);
-        }
-
-        var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
-        {
-            return PanelActionResult.Refused(listing);
-        }
-
-        if (Unfit(found.Value) is { } unfit)
-        {
-            return unfit;
-        }
-
-        var changed = await api.SetWebsiteSuspendedAsync(reference.Domain, suspended, ct);
-        if (changed.Refusal is not { } refusal)
-        {
-            return PanelActionResult.Done();
-        }
-
-        // The panel has no way to read the state back, so a refusal is final unless the website has vanished meanwhile.
-        return await WebsiteStillExistsAsync(api, reference.Domain, ct)
-            ? PanelActionResult.Refused(refusal)
-            : PanelActionResult.NotFound();
+        return api is null
+            ? PanelActionResult.Refused(PanelRefusalReason.Other)
+            : await _suspension.RunAsync(api, reference, suspended, ct);
     }
 }

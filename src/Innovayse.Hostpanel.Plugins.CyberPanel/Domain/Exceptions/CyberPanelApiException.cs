@@ -27,4 +27,17 @@ internal sealed class CyberPanelApiException : Exception
 
     /// <summary>Gets why the call failed.</summary>
     public CyberPanelFailureKind Kind { get; }
+
+    /// <summary>Builds the failure for credentials the panel does not accept.</summary>
+    /// <param name="command">The panel command that was called.</param>
+    /// <param name="httpStatus">The HTTP status the panel answered.</param>
+    /// <returns>The exception to throw.</returns>
+    public static CyberPanelApiException CredentialsRejected(string command, int httpStatus)
+    {
+        return new CyberPanelApiException(
+            command,
+            CyberPanelFailureKind.CredentialsRejected,
+            httpStatus,
+            "the panel did not accept the saved credentials");
+    }
 }

@@ -33,6 +33,7 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
     private static readonly Dictionary<string, string> StatusMembers = new(StringComparer.Ordinal)
     {
         ["verifyConn"] = "verifyConn",
+        ["cyberPanelVersion"] = "getVersion",
         ["fetchAccountsFromRemoteServer"] = "fetchStatus",
         ["listPackage"] = "status",
         ["getUserInfo"] = "status",
@@ -55,6 +56,12 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
 
     /// <summary>Gets the package names the fake offers.</summary>
     public List<string> Packages { get; } = ["starter", "business"];
+
+    /// <summary>Gets or sets the release the fake reports as its version.</summary>
+    public string ReleaseVersion { get; set; } = "2.3";
+
+    /// <summary>Gets or sets the build the fake reports as its version.</summary>
+    public string Build { get; set; } = "5";
 
     /// <summary>Gets every request received, in order.</summary>
     public List<RecordedRequest> Requests { get; } = [];
@@ -322,7 +329,7 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
             return Answer(HttpStatusCode.OK, forcedBody);
         }
 
-        var credentials = command is "fetchAccountsFromRemoteServer"
+        var credentials = command is "fetchAccountsFromRemoteServer" or "cyberPanelVersion"
             ? ("username", "password")
             : ("adminUser", "adminPass");
         var known = body.TryGetValue(credentials.Item1, out var user)
@@ -363,6 +370,16 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
         {
             case "verifyConn":
                 return Json(HttpStatusCode.OK, new() { ["verifyConn"] = 1, ["apiToken"] = ApiToken });
+            case "cyberPanelVersion":
+                return Json(
+                    HttpStatusCode.OK,
+                    new()
+                    {
+                        ["getVersion"] = 1,
+                        ["error_message"] = "none",
+                        ["currentVersion"] = ReleaseVersion,
+                        ["build"] = Build,
+                    });
             case "listPackage":
                 return Answer(HttpStatusCode.OK, JsonSerializer.Serialize(Packages));
             case "fetchAccountsFromRemoteServer":

@@ -15,11 +15,13 @@ src/Innovayse.Hostpanel.Plugins.CyberPanel/
   Domain/                      pure rules and value types: user names, domains, input rules, refusal reasons, results
     Enums/                     the kinds of failure a call to the panel can end in
     Exceptions/                the one exception the application layer reacts to, carrying a failure kind
-  Application/                 the entry point (CyberPanelProvisioningProvider) and the behaviour it orchestrates
+  Application/                 the entry point (CyberPanelProvisioningProvider) and what it reads from the panel
     Interfaces/                ports: the calls the plugin makes to the panel, as ICyberPanelApi
+    Operations/                one class per operation: create, terminate, suspend, package, password, connection test
   Infrastructure/              everything that touches the outside world; internal, the tests see it through
                                InternalsVisibleTo
     Configuration/             the server address and credentials, command and field names
+                               CyberPanelChannel sends one command; CyberPanelApiClient reads what the answers mean
     Dtos/                      the panel's JSON shapes, mapped to Domain types before they leave
 tests/Innovayse.Hostpanel.Plugins.CyberPanel.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
@@ -28,12 +30,22 @@ Dependencies point inward only: Infrastructure may use Application and Domain, A
 nothing of ours. The entry point is the one Application class allowed to build the Infrastructure client, because the host
 creates the plugin and the plugin has to compose itself. `Architecture/LayerDependencyTests` enforces this.
 
+## The package
+
+The manifest and the icon live in the project folder, not at the repository root: `src/Innovayse.Hostpanel.Plugins.CyberPanel/plugin.json`
+and `src/Innovayse.Hostpanel.Plugins.CyberPanel/assets/icon.svg`. `release.yml` stages the package folder from there, with exactly
+these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it),
+`assets/icon.svg`, `screenshots/` and `LICENSE`. Never copy the whole build output: it holds the SDK and `Microsoft.Extensions.*`
+assemblies the host already provides and refuses.
+
 ## The manifest (`plugin.json`)
 
 - `id` is the plugin id: lower case, digits and single hyphens, never changed after release.
 - `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `provisioningPanel`. `serverModules` lists the module
   ids the plugin serves.
 - `entryPoint` is the full name of the provider class and must be updated if the class moves.
+- `settings` and `locales` are added when the plugin reads a plugin setting, with texts in en, ru and hy. This plugin reads none:
+  everything arrives with the server record, so it declares neither.
 - `version` equals `<Version>` in the project file and the release tag, without the `v`.
 
 ## What a plugin may and may not do

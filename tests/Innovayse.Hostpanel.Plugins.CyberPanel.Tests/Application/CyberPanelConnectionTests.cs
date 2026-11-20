@@ -25,11 +25,10 @@ public sealed class CyberPanelConnectionTests
     }
 
     /// <summary>
-    /// A panel that accepts the credentials is connected, and the number of its websites is reported; the version is
-    /// not.
+    /// A panel that accepts the credentials is connected, and its version and the number of its websites are reported.
     /// </summary>
     [Fact]
-    public async Task TestConnection_AcceptedCredentials_ConnectsWithTheWebsiteCount()
+    public async Task TestConnection_AcceptedCredentials_ConnectsWithTheVersionAndTheWebsiteCount()
     {
         Harness.Panel.AddAccount("acme01", "example.test");
         Harness.Panel.AddAccount("shop02", "shop.example.test");
@@ -38,10 +37,25 @@ public sealed class CyberPanelConnectionTests
 
         Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
         Assert.Equal(2, result.AccountCount);
-        Assert.Null(result.Version);
+        Assert.Equal("2.3.5", result.Version);
         Assert.All(
             Harness.Panel.Requests,
-            request => Assert.True(request.Command is "verifyConn" or "fetchAccountsFromRemoteServer"));
+            request => Assert.True(
+                request.Command is "verifyConn" or "cyberPanelVersion" or "fetchAccountsFromRemoteServer"));
+    }
+
+    /// <summary>A panel that does not give its version is still connected, and the version is left out.</summary>
+    [Fact]
+    public async Task TestConnection_PanelGivesNoVersion_ConnectsWithoutIt()
+    {
+        Harness.Panel.RefuseWith["cyberPanelVersion"] = "Version information is not available.";
+        Harness.Panel.AddAccount("acme01", "example.test");
+
+        var result = await TestAsync(ProviderHarness.Server());
+
+        Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
+        Assert.Null(result.Version);
+        Assert.Equal(1, result.AccountCount);
     }
 
     /// <summary>A server without a user or a password is not configured, and nothing is sent.</summary>
@@ -230,7 +244,7 @@ public sealed class CyberPanelConnectionTests
         var call = TestAsync(ProviderHarness.Server());
         await body.Stalled;
 
-        Harness.Clock.Advance(CyberPanelApiClient.BodyTimeout + TimeSpan.FromSeconds(1));
+        Harness.Clock.Advance(CyberPanelChannel.BodyTimeout + TimeSpan.FromSeconds(1));
 
         var result = await call;
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
@@ -242,7 +256,7 @@ public sealed class CyberPanelConnectionTests
     {
         var body = new ScriptedBodyStream(0, stallAtEnd: true);
         Harness.Panel.ForcedStream = body;
-        Harness.Panel.ForcedContentLength = CyberPanelApiClient.MaxResponseBytes + 1;
+        Harness.Panel.ForcedContentLength = CyberPanelChannel.MaxResponseBytes + 1;
 
         var result = await TestAsync(ProviderHarness.Server());
 
