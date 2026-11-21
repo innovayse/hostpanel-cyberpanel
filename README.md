@@ -8,7 +8,8 @@ A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) th
 references only the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 
 - Plugin id: `cyberpanel`, type `Provisioning`, capability `provisioningPanel`, server module `cyberpanel`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.8.0 or later, the first release that ships Hostpanel.Sdk 3.11.0, whose `PanelServerAddress` the plugin calls.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -158,9 +159,8 @@ The plugin is built to the SDK contract. Checked again on 2026-11-12 against the
 - `ProvisioningProviderFactory` and `ServerConnectionTester` still build the built-in panel providers only and do not look for
   plugin panels, `ServerModule` is a fixed enum with no CyberPanel value, and the manifest's `serverModules` ids are read by no
   host code.
-- `PanelServerConnection` of the pinned SDK (3.7.0) has user, API token and access hash members but no password, so the API user's
-  password must be put in the API token field. Later SDK versions add a password member; this plugin does not use it until the
-  pin moves.
+- `PanelServerConnection` carries a password member since SDK 3.9.0, but a host fills it only from a release that reads it, so
+  this plugin still reads the API user's password from the API token field, as every server saved so far has it there.
 
 Until the host closes these, the plugin is exercised only by its tests, which use a fake panel behind a fake transport.
 

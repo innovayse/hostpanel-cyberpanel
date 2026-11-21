@@ -109,4 +109,14 @@ public sealed class PluginManifestTests
 
         Assert.Equal(3, sdk.Version!.Major);
     }
+
+    /// <summary>
+    /// The plugin builds the server address with <c>PanelServerAddress</c> (SDK 3.11.0), so it needs a host of 0.8.0 or
+    /// later, the first release that ships SDK 3.11.0. On an older host the call fails with a missing type error.
+    /// </summary>
+    [Fact]
+    public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
+    {
+        Assert.Equal("0.8.0", Load().MinHostVersion);
+    }
 }

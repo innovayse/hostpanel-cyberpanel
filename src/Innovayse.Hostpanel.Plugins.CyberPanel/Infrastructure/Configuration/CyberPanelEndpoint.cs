@@ -10,12 +10,6 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure.Configuration;
 /// </summary>
 internal sealed class CyberPanelEndpoint
 {
-    /// <summary>The scheme of an address on a server whose saved setting is HTTPS.</summary>
-    private const string SecureScheme = "https";
-
-    /// <summary>The scheme of an address on a server whose saved setting is plain HTTP.</summary>
-    private const string PlainScheme = "http";
-
     /// <summary>
     /// The CyberPanel user the commands are made as, kept private so only <see cref="Credentials"/> reads it.
     /// </summary>
@@ -53,19 +47,17 @@ internal sealed class CyberPanelEndpoint
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(server.Hostname) || Uri.CheckHostName(server.Hostname) == UriHostNameType.Unknown)
+        // The scheme, the port, the IPv6 brackets and the refusal of a host name that is not one all come from the SDK.
+        Uri baseAddress;
+        try
+        {
+            baseAddress = PanelServerAddress.BaseUri(server, CyberPanelConnectionDefaults.Port);
+        }
+        catch (ArgumentException)
         {
             return null;
         }
 
-        var port = server.Port ?? CyberPanelConnectionDefaults.Port;
-        if (port is < CyberPanelConnectionDefaults.MinPort or > CyberPanelConnectionDefaults.MaxPort)
-        {
-            return null;
-        }
-
-        var scheme = server.UseSsl ? SecureScheme : PlainScheme;
-        var baseAddress = new UriBuilder(scheme, server.Hostname, port).Uri;
         return new CyberPanelEndpoint(baseAddress, server.Username, server.ApiToken);
     }
 

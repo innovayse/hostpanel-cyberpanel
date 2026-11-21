@@ -6,6 +6,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+### Changed
+
+- The plugin is built on Hostpanel.Sdk 3.11.0.
+- The address of a server (the scheme from the saved HTTPS setting, the host, the port, and the brackets around an IPv6
+  literal) is built by the SDK's `PanelServerAddress` and no longer by a copy in the endpoint, so the plugin and the host
+  spell it the same way. The default port stays 8090. A host name that carries a path, a query, credentials, a percent sign
+  or white space is refused before any request, as before for the first three and now for the rest. The unused port range
+  constants are removed, and a test pins the brackets of an IPv6 literal.
+- `minHostVersion` is now 0.8.0, the first host release that ships Hostpanel.Sdk 3.11.0. The plugin calls `PanelServerAddress`, which is new in 3.11.0, and an older host does not have it, so the call would fail there with a missing type error.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added
