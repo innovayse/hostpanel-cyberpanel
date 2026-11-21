@@ -44,14 +44,24 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel capability and lists a well formed server module, as the host requires.
+    /// The manifest promises the panel capability and its two optional extensions, each one the provider implements,
+    /// and lists a well formed server module, as the host requires.
     /// </summary>
     [Fact]
-    public void Manifest_DeclaresThePanelCapabilityAndAServerModule()
+    public void Manifest_DeclaresThePanelCapabilitiesAndAServerModule()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.ProvisioningPanel }, manifest.Capabilities.ToArray());
+        Assert.Equal(
+            new[]
+            {
+                PluginCapabilities.ProvisioningPanel,
+                PluginCapabilities.ProvisioningPanelLogin,
+                PluginCapabilities.ProvisioningPanelPackages,
+            },
+            manifest.Capabilities.ToArray());
+        Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(CyberPanelProvisioningProvider)));
+        Assert.True(typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(CyberPanelProvisioningProvider)));
         Assert.Equal(new[] { "cyberpanel" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
     }
@@ -111,8 +121,9 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin builds the server address with <c>PanelServerAddress</c> (SDK 3.11.0), so it needs a host of 0.8.0 or
-    /// later, the first release that ships SDK 3.11.0. On an older host the call fails with a missing type error.
+    /// The plugin builds the server address with <c>PanelServerAddress</c> and implements the login and package listing
+    /// interfaces (all SDK 3.11.0), so it needs a host of 0.8.0 or later, the first release that ships SDK 3.11.0. On an
+    /// older host the call fails with a missing type error.
     /// </summary>
     [Fact]
     public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()

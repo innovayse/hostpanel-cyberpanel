@@ -14,10 +14,15 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
 /// </param>
 /// <param name="UserField">The member of the body that holds the API user.</param>
 /// <param name="PasswordField">The member of the body that holds the API user's password.</param>
+/// <param name="ReportsRunningJob">
+/// Whether the panel answers the command with <see cref="CyberPanelFields.Pending"/> while the work it started is
+/// running; for any other command that status is an unknown outcome.
+/// </param>
 internal sealed record CyberPanelCall(
     string Command,
     string StatusField,
     IReadOnlyList<KeyValuePair<string, string>> Arguments,
     IReadOnlyList<string> CallerInputs,
     string UserField = CyberPanelFields.AdminUser,
-    string PasswordField = CyberPanelFields.AdminPassword);
+    string PasswordField = CyberPanelFields.AdminPassword,
+    bool ReportsRunningJob = false);

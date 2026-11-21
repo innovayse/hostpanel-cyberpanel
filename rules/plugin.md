@@ -41,7 +41,7 @@ assemblies the host already provides and refuses.
 ## The manifest (`plugin.json`)
 
 - `id` is the plugin id: lower case, digits and single hyphens, never changed after release.
-- `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `provisioningPanel`. `serverModules` lists the module
+- `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `provisioningPanel`, `provisioningPanelLogin` and `provisioningPanelPackages`. `serverModules` lists the module
   ids the plugin serves.
 - `entryPoint` is the full name of the provider class and must be updated if the class moves.
 - `settings` and `locales` are added when the plugin reads a plugin setting, with texts in en, ru and hy. This plugin reads none:

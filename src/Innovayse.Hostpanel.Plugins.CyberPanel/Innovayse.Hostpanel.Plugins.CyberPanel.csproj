@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.CyberPanel</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.CyberPanel</RootNamespace>
-    <Version>1.2.0</Version>
-    <Description>CyberPanel provisioning plugin for Hostpanel: create, suspend, unsuspend and terminate accounts, change package and password, test the connection.</Description>
+    <Version>1.3.0</Version>
+    <Description>CyberPanel provisioning plugin for Hostpanel: create, suspend, unsuspend and terminate accounts, change package and password, login details, package listing and a connection test.</Description>
   </PropertyGroup>
 
   <ItemGroup>

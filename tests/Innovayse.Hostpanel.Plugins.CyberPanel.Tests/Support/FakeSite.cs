@@ -14,4 +14,10 @@ internal sealed class FakeSite
 
     /// <summary>Gets or sets a value telling whether the website is suspended.</summary>
     public bool Suspended { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many website lists the panel answers without this website, as when its background creation has
+    /// not registered it yet; zero lists it at once.
+    /// </summary>
+    public int ListingsBeforeVisible { get; set; }
 }

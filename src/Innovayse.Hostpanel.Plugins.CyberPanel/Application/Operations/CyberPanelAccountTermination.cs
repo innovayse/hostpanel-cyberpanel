@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
@@ -27,7 +28,7 @@ internal sealed class CyberPanelAccountTermination
     /// <param name="reference">The account the service holds.</param>
     /// <param name="service">The service, for the log line.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Done, already done, or a refusal.</returns>
+    /// <returns>Done, already done, pending while the panel deletes the website, or a refusal.</returns>
     public async Task<PanelActionResult> RunAsync(
         ICyberPanelApi api,
         CyberPanelAccountRef reference,
@@ -35,9 +36,9 @@ internal sealed class CyberPanelAccountTermination
         CancellationToken ct)
     {
         var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
+        if (found.Outcome == CyberPanelOutcome.Refused)
         {
-            return PanelActionResult.Refused(listing);
+            return PanelActionResult.Refused(found.Refusal);
         }
 
         // An administrator is never removed through a service's reference.
@@ -58,10 +59,18 @@ internal sealed class CyberPanelAccountTermination
         if (account.Website is not null)
         {
             var deleted = await api.DeleteWebsiteAsync(reference.Domain, ct);
-            if (deleted.Refusal is { } refusal
+
+            // The panel deletes in the background. The repeat reads the website list again: it repeats this call while
+            // the website is listed and removes the owner once it is gone.
+            if (deleted.Outcome == CyberPanelOutcome.Running)
+            {
+                return PanelActionResult.Pending();
+            }
+
+            if (deleted.Outcome == CyberPanelOutcome.Refused
                 && await CyberPanelAccountReader.WebsiteStillExistsAsync(api, reference.Domain, ct))
             {
-                return PanelActionResult.Refused(refusal);
+                return PanelActionResult.Refused(deleted.Refusal);
             }
 
             removed = true;
@@ -71,9 +80,10 @@ internal sealed class CyberPanelAccountTermination
         if (await api.FindUserAsync(reference.Username, ct) is not null)
         {
             var deleted = await api.DeleteUserAsync(reference.Username, ct);
-            if (deleted.Refusal is { } refusal && await api.FindUserAsync(reference.Username, ct) is not null)
+            if (deleted.Outcome == CyberPanelOutcome.Refused
+                && await api.FindUserAsync(reference.Username, ct) is not null)
             {
-                return PanelActionResult.Refused(refusal);
+                return PanelActionResult.Refused(deleted.Refusal);
             }
 
             removed = true;

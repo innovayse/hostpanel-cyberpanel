@@ -16,17 +16,22 @@ public sealed class CyberPanelContractTests
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
-    /// <summary>A repeated create creates once and answers the same reference.</summary>
+    /// <summary>
+    /// A repeated create answers pending while the panel finishes the website and already applied once it is listed,
+    /// always with the same reference; the create is sent once, never again while the owner exists.
+    /// </summary>
     [Fact]
-    public async Task Create_Repeated_CreatesOnceAndKeepsTheReference()
+    public async Task Create_Repeated_IsPendingThenAlreadyAppliedWithTheSameReference()
     {
+        Harness.Panel.ListingsBeforeANewWebsiteAppears = 1;
+
         var first = await ProvisioningContract.AssertCreateIsIdempotentAsync(
             Harness.Provider,
             ProviderHarness.Create(),
             3,
             CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, first.Outcome);
         Assert.Equal(ProviderHarness.SampleReference, first.ProvisioningRef);
         Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
     }
@@ -65,12 +70,14 @@ public sealed class CyberPanelContractTests
     }
 
     /// <summary>
-    /// A repeated terminate removes the website and the user once and then answers that they are already gone.
+    /// A repeated terminate answers pending while the panel deletes the website, removes the user once the website is
+    /// gone and then answers that everything is already gone.
     /// </summary>
     [Fact]
-    public async Task Terminate_Repeated_RemovesOnce()
+    public async Task Terminate_Repeated_IsPendingThenRemovesOnce()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
+        Harness.Panel.PendingWebsiteDeletionAnswers = 1;
         var service = ProviderHarness.Service(ProviderHarness.SampleReference);
 
         var first = await ProvisioningContract.AssertTerminateIsIdempotentAsync(
@@ -79,10 +86,10 @@ public sealed class CyberPanelContractTests
             3,
             CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, first.Outcome);
         Assert.Null(Harness.Panel.FindSite(ProviderHarness.SampleDomain));
         Assert.Null(Harness.Panel.FindUser(ProviderHarness.SampleUsername));
-        Assert.Equal(1, Harness.Panel.CountOf("deleteWebsite"));
+        Assert.Equal(2, Harness.Panel.CountOf("deleteWebsite"));
         Assert.Equal(1, Harness.Panel.CountOf("submitUserDeletion"));
     }
 

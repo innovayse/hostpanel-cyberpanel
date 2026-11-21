@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
 
@@ -21,9 +22,9 @@ internal sealed class CyberPanelPackageChange
         CancellationToken ct)
     {
         var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
+        if (found.Outcome == CyberPanelOutcome.Refused)
         {
-            return PanelActionResult.Refused(listing);
+            return PanelActionResult.Refused(found.Refusal);
         }
 
         if (CyberPanelAccountReader.Unfit(found.Value) is { } unfit)
@@ -39,9 +40,9 @@ internal sealed class CyberPanelPackageChange
         }
 
         var packages = await api.ListPackagesAsync(ct);
-        if (packages.Refusal is { } packaging)
+        if (packages.Outcome == CyberPanelOutcome.Refused)
         {
-            return PanelActionResult.Refused(packaging);
+            return PanelActionResult.Refused(packages.Refusal);
         }
 
         if (!packages.Value.Contains(package, StringComparer.Ordinal))
@@ -50,16 +51,16 @@ internal sealed class CyberPanelPackageChange
         }
 
         var changed = await api.ChangePackageAsync(reference.Domain, package, ct);
-        if (changed.Refusal is not { } refusal)
+        if (changed.Outcome != CyberPanelOutcome.Refused)
         {
             return PanelActionResult.Done();
         }
 
         // The answer may have been an error although the panel did it: read the website again before refusing.
         var after = await api.ListWebsitesAsync(ct);
-        if (after.Refusal is not null)
+        if (after.Outcome == CyberPanelOutcome.Refused)
         {
-            return PanelActionResult.Refused(refusal);
+            return PanelActionResult.Refused(changed.Refusal);
         }
 
         return CyberPanelAccountReader.FindWebsite(after.Value, reference.Domain) switch
@@ -67,7 +68,7 @@ internal sealed class CyberPanelPackageChange
             null => PanelActionResult.NotFound(),
             { } moved when string.Equals(moved.PackageName, package, StringComparison.Ordinal)
                 => PanelActionResult.AlreadyDone(),
-            _ => PanelActionResult.Refused(refusal),
+            _ => PanelActionResult.Refused(changed.Refusal),
         };
     }
 }

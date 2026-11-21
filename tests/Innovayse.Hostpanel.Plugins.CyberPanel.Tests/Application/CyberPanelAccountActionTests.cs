@@ -361,13 +361,60 @@ public sealed class CyberPanelAccountActionTests
     }
 
     /// <summary>
-    /// A deletion the panel reports as still running leaves the outcome unknown and throws, so the host retries.
+    /// A website deletion the panel reports as still running is answered as pending, and the owner is left alone until
+    /// the website is gone.
     /// </summary>
     [Fact]
-    public async Task Terminate_DeletionStillRunning_Throws()
+    public async Task Terminate_DeletionRunning_IsPending()
     {
         Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
-        Harness.Panel.WebsiteDeletionIsPending = true;
+        Harness.Panel.PendingWebsiteDeletionAnswers = 1;
+
+        var result = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Pending, result.Outcome);
+        Assert.NotNull(Harness.Panel.FindUser(ProviderHarness.SampleUsername));
+        Assert.Equal(0, Harness.Panel.CountOf("submitUserDeletion"));
+    }
+
+    /// <summary>
+    /// A repeat while the panel is still deleting stays pending, then removes the website's owner, then is already
+    /// done.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_RepeatedWhileRunning_StaysPendingThenAlreadyApplied()
+    {
+        Harness.Panel.AddAccount(ProviderHarness.SampleUsername);
+        Harness.Panel.PendingWebsiteDeletionAnswers = 2;
+
+        var first = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+        var second = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+        var third = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+        var fourth = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Pending, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, second.Outcome);
+        Assert.Equal(PanelOperationOutcome.Succeeded, third.Outcome);
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, fourth.Outcome);
+        Assert.Null(Harness.Panel.FindUser(ProviderHarness.SampleUsername));
+        Assert.Equal(3, Harness.Panel.CountOf("deleteWebsite"));
+    }
+
+    /// <summary>
+    /// A user deletion the panel reports as still running is an unknown outcome and throws, because the panel is not
+    /// known to run that deletion in the background.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_UserDeletionReportedRunning_Throws()
+    {
+        Harness.Panel.AddUser(ProviderHarness.SampleUsername);
+        Harness.Panel.OnRequest = command =>
+        {
+            if (command == "submitUserDeletion")
+            {
+                Harness.Panel.ForcedBody = """{"status":1,"deleteStatus":2,"error_message":"None"}""";
+            }
+        };
 
         var failure = await Assert.ThrowsAsync<CyberPanelApiException>(
             () => Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None));

@@ -2,13 +2,17 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
 
 /// <summary>
-/// Creates the account of a service: a CyberPanel user with one website. It asks the panel before it acts, so a repeat of
-/// a create that already worked, or one that stopped half way, ends in the same state and answers a success.
+/// Creates the account of a service: a CyberPanel user with one website. It asks the panel before it acts, so a
+/// repeat of a create that already worked, or one whose job is still running, ends in the same state. The panel
+/// finishes a website in the background and its API reports no job, so an accepted create answers pending until the
+/// website is listed, and a repeat while the owner exists without its website answers pending without a second
+/// create.
 /// </summary>
 internal sealed class CyberPanelAccountCreation
 {
@@ -22,7 +26,7 @@ internal sealed class CyberPanelAccountCreation
         _logger = logger;
     }
 
-    /// <summary>Checks the user name, password, domain and package of a create before any request.</summary>
+    /// <summary>Checks the level, user name, password, domain and package of a create before any request.</summary>
     /// <param name="context">The create.</param>
     /// <returns>
     /// The reason to refuse with, each input against the reason that fits it, or <see langword="null"/> when every
@@ -30,6 +34,13 @@ internal sealed class CyberPanelAccountCreation
     /// </returns>
     public static PanelRefusalReason? InputRefusal(PanelCreateAccountContext context)
     {
+        // The panel's API offers no verified call that creates a reseller, and creating a user account in its place
+        // would hand the customer less than the service sold.
+        if (context.Level == PanelAccountLevel.Reseller)
+        {
+            return PanelRefusalReason.Other;
+        }
+
         if (!CyberPanelUsernames.IsValid(context.Username))
         {
             return PanelRefusalReason.UsernameInvalid;
@@ -53,11 +64,18 @@ internal sealed class CyberPanelAccountCreation
     /// <param name="context">The create.</param>
     /// <param name="email">The client's address, which passed <see cref="CyberPanelEmails.IsValid"/>.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Created, already exists, or a refusal.</returns>
+    /// <returns>Pending while the website is being created, already exists, or a refusal.</returns>
     /// <remarks>
-    /// An existing user without a website is taken as a create that was started and not finished, and the website is
-    /// created for it. The panel offers no way to tell that user from one of another customer, so the host must never
-    /// give one user name to two customers.
+    /// <para>
+    /// An existing user without a listed website is taken as a create whose background job is still running, and the
+    /// answer is pending again without a second create, so a repeat never starts two jobs at once. The create is sent
+    /// only when there is no trace of an earlier attempt, that is, no user. The panel offers no way to tell that user
+    /// from one of another customer, so the host must never give one user name to two customers.
+    /// </para>
+    /// <para>
+    /// No call reads the state of the background job, so a create the panel could not finish stays pending until the
+    /// host stops repeating it. The sign in address is not part of a pending answer.
+    /// </para>
     /// </remarks>
     public async Task<PanelCreateResult> RunAsync(
         ICyberPanelApi api,
@@ -67,9 +85,9 @@ internal sealed class CyberPanelAccountCreation
     {
         var reference = new CyberPanelAccountRef(context.Username, context.DomainName);
         var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
+        if (found.Outcome == CyberPanelOutcome.Refused)
         {
-            return PanelCreateResult.Refused(listing);
+            return PanelCreateResult.Refused(found.Refusal);
         }
 
         var account = found.Value;
@@ -88,10 +106,18 @@ internal sealed class CyberPanelAccountCreation
                 : PanelCreateResult.AlreadyExists(reference.Text, existing.Domain, api.ControlPanelUrl);
         }
 
-        var packages = await api.ListPackagesAsync(ct);
-        if (packages.Refusal is { } packaging)
+        // A user without a listed website is the trace of a create the panel is still finishing in the background, and
+        // the API reports no job. Sending the create again would start a second job beside the first, so the repeat
+        // only answers pending until the website is listed.
+        if (account.User is not null)
         {
-            return PanelCreateResult.Refused(packaging);
+            return PanelCreateResult.Pending(reference.Text);
+        }
+
+        var packages = await api.ListPackagesAsync(ct);
+        if (packages.Outcome == CyberPanelOutcome.Refused)
+        {
+            return PanelCreateResult.Refused(packages.Refusal);
         }
 
         if (!packages.Value.Contains(context.Package.Name, StringComparer.Ordinal))
@@ -99,26 +125,22 @@ internal sealed class CyberPanelAccountCreation
             return PanelCreateResult.Refused(PanelRefusalReason.PackageUnknown);
         }
 
-        // A user that exists without its website is a create that stopped half way, or one that has not registered its
-        // website yet: the panel finishes a create in the background and the API cannot tell the two apart. The panel
-        // takes the existing user and adds the website, and its worker stops when the website or its virtual host
-        // directory is already there.
         var created = await api.CreateWebsiteAsync(
             new CyberPanelNewSite(context.Username, context.Password, email, context.DomainName, context.Package.Name),
             ct);
-        if (created.Refusal is not { } refusal)
+        if (created.Outcome != CyberPanelOutcome.Refused)
         {
             _logger.LogInformation(
-                "CyberPanel account created for service {ServiceId} on server {ServerId}.",
+                "CyberPanel account creation accepted for service {ServiceId} on server {ServerId}.",
                 context.Service.ServiceId,
                 context.Server.ServerId);
-            return PanelCreateResult.Created(reference.Text, api.ControlPanelUrl);
+            return PanelCreateResult.Pending(reference.Text);
         }
 
         // The answer of an earlier attempt may have been lost, or a concurrent attempt may have won: a refusal is only
         // final when the account is still not there.
         var after = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (after.Refusal is null && after.Value is { User: not null, Website: { } won })
+        if (after.Outcome == CyberPanelOutcome.Accepted && after.Value is { User: not null, Website: { } won })
         {
             return PanelCreateResult.AlreadyExists(reference.Text, won.Domain, api.ControlPanelUrl);
         }
@@ -126,7 +148,7 @@ internal sealed class CyberPanelAccountCreation
         _logger.LogWarning(
             "CyberPanel refused to create the account of service {ServiceId} ({Reason}).",
             context.Service.ServiceId,
-            refusal);
-        return PanelCreateResult.Refused(refusal);
+            created.Refusal);
+        return PanelCreateResult.Refused(created.Refusal);
     }
 }

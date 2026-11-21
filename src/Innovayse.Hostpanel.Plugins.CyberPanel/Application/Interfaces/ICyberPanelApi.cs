@@ -89,10 +89,9 @@ internal interface ICyberPanelApi
     /// <summary>Deletes a website and its data.</summary>
     /// <param name="domain">The domain of the website.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the reason the panel refused.</returns>
+    /// <returns>Accepted, running while the panel is still deleting, or the reason the panel refused.</returns>
     /// <exception cref="CyberPanelApiException">
-    /// The deletion was started and is still running, or the panel refused with a sentence the plugin does not
-    /// recognise, or could not be reached.
+    /// The panel refused with a sentence the plugin does not recognise, or could not be reached.
     /// </exception>
     Task<CyberPanelResult> DeleteWebsiteAsync(string domain, CancellationToken ct);
 
