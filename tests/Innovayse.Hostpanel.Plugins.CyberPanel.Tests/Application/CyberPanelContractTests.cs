@@ -18,7 +18,7 @@ public sealed class CyberPanelContractTests
 
     /// <summary>
     /// A repeated create answers pending while the panel finishes the website and already applied once it is listed,
-    /// always with the same reference; the create is sent again only while the website is missing.
+    /// always with the same reference; the create is sent once, never again while the owner exists.
     /// </summary>
     [Fact]
     public async Task Create_Repeated_IsPendingThenAlreadyAppliedWithTheSameReference()
@@ -33,7 +33,7 @@ public sealed class CyberPanelContractTests
 
         Assert.Equal(PanelOperationOutcome.Pending, first.Outcome);
         Assert.Equal(ProviderHarness.SampleReference, first.ProvisioningRef);
-        Assert.Equal(2, Harness.Panel.CountOf("createWebsite"));
+        Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
     }
 
     /// <summary>A repeated suspend leaves the website suspended and every call is a success.</summary>
