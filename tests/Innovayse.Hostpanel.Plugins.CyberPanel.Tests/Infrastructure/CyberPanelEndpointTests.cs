@@ -45,6 +45,16 @@ public sealed class CyberPanelEndpointTests
         Assert.Equal("http://cp.example.test:9443/", endpoint.BaseAddress.ToString());
     }
 
+    /// <summary>An IPv6 literal is written in brackets, the way the SDK builds the address of a server.</summary>
+    [Fact]
+    public void TryCreate_Ipv6Host_IsBracketed()
+    {
+        var endpoint = CyberPanelEndpoint.TryCreate(Server(hostname: "2001:db8::1"));
+
+        Assert.NotNull(endpoint);
+        Assert.Equal("https://[2001:db8::1]:8090/", endpoint.BaseAddress.ToString());
+    }
+
     /// <summary>A server that cannot be called gives no endpoint, so nothing is sent.</summary>
     /// <param name="hostname">The host name.</param>
     /// <param name="port">The port.</param>
@@ -54,6 +64,11 @@ public sealed class CyberPanelEndpointTests
     [InlineData("", null, "admin", "secret-value-1")]
     [InlineData("exa mple.test", null, "admin", "secret-value-1")]
     [InlineData("example.test/path", null, "admin", "secret-value-1")]
+    [InlineData("cp.example.test%2e", null, "admin", "secret-value-1")]
+    [InlineData("cp.example.test%20", null, "admin", "secret-value-1")]
+    [InlineData("cp.example.test\t", null, "admin", "secret-value-1")]
+    [InlineData("user@cp.example.test", null, "admin", "secret-value-1")]
+    [InlineData("cp.example.test?x=1", null, "admin", "secret-value-1")]
     [InlineData("cp.example.test", 0, "admin", "secret-value-1")]
     [InlineData("cp.example.test", 65536, "admin", "secret-value-1")]
     [InlineData("cp.example.test", null, null, "secret-value-1")]
