@@ -7,8 +7,8 @@ using Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Tests.Application;
 
 /// <summary>
-/// Creating an account: the happy path, the repeats, the half finished create, every refusal, and the inputs that never
-/// reach the panel.
+/// Creating an account: the happy path, the repeats, the create whose job is still running, every refusal, and the
+/// inputs that never reach the panel.
 /// </summary>
 public sealed class CyberPanelCreateAccountTests
 {
@@ -33,16 +33,17 @@ public sealed class CyberPanelCreateAccountTests
     }
 
     /// <summary>
-    /// A new account is created: the user and the website exist afterwards and the reference names both.
+    /// A new account is accepted and answered as pending, because the panel finishes the website in the background:
+    /// the user and the website exist afterwards and the reference names both.
     /// </summary>
     [Fact]
-    public async Task Create_NewAccount_CreatesTheUserAndTheWebsite()
+    public async Task Create_Accepted_IsPending()
     {
         var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, result.Outcome);
         Assert.Equal(ProviderHarness.SampleReference, result.ProvisioningRef);
-        Assert.Equal("https://cp.example.test:8090/", result.ControlPanelUrl);
+        Assert.Null(result.ControlPanelUrl);
         Assert.Equal("starter", Harness.Panel.FindSite(ProviderHarness.SampleDomain)?.Package);
         Assert.NotNull(Harness.Panel.FindUser(ProviderHarness.SampleUsername));
         var create = Harness.Panel.Requests.Single(request => request.Command == "createWebsite");
@@ -70,54 +71,100 @@ public sealed class CyberPanelCreateAccountTests
     }
 
     /// <summary>
-    /// A create that stopped after the user was made is finished by the next attempt: the user is kept and the website
-    /// is added.
+    /// A user without a listed website is the trace of a create whose background job is still running: the answer is
+    /// pending and no second create is sent, so two jobs never run at once.
     /// </summary>
     [Fact]
-    public async Task Create_UserWithoutItsWebsite_CompletesTheCreate()
+    public async Task Create_UserWithoutItsWebsite_IsPendingWithoutASecondCreate()
     {
         Harness.Panel.AddUser(ProviderHarness.SampleUsername);
 
         var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, result.Outcome);
         Assert.Equal(ProviderHarness.SampleReference, result.ProvisioningRef);
-        Assert.NotNull(Harness.Panel.FindSite(ProviderHarness.SampleDomain));
-        Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
+        Assert.Null(Harness.Panel.FindSite(ProviderHarness.SampleDomain));
+        Assert.Equal(0, Harness.Panel.CountOf("createWebsite"));
     }
 
     /// <summary>
     /// CyberPanel creates the owner at once and the website in the background, and its API cannot tell a create that
-    /// has not registered its website yet from one that stopped: a repeat in that window sends the create again. The
-    /// README states this and the panel's worker stops the second job; this test pins what the plugin does.
+    /// has not registered its website yet from one that stopped. The user is the trace of the first attempt, so a
+    /// repeat in that window is pending again, sends no second create and never starts two background jobs at once.
     /// </summary>
     [Fact]
-    public async Task Create_RepeatedBeforeTheWebsiteIsRegistered_SendsTheCreateAgain()
+    public async Task Create_RepeatedBeforeTheWebsiteIsListed_IsPendingAndSendsNoSecondCreate()
     {
-        Harness.Panel.CreateLeavesTheWebsiteOut = true;
+        Harness.Panel.ListingsBeforeANewWebsiteAppears = int.MaxValue;
 
         var first = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
         var repeat = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
-        Assert.Equal(PanelOperationOutcome.Succeeded, repeat.Outcome);
-        Assert.Equal(2, Harness.Panel.CountOf("createWebsite"));
+        Assert.Equal(PanelOperationOutcome.Pending, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, repeat.Outcome);
+        Assert.Equal(first.ProvisioningRef, repeat.ProvisioningRef);
+        Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
     }
 
     /// <summary>
-    /// A half finished create whose package has left the list cannot be finished and is refused for the package.
+    /// Once the panel lists the website, a repeat answers already applied with the same reference and does not send the
+    /// create again.
     /// </summary>
     [Fact]
-    public async Task Create_UserWithoutItsWebsiteAndThePackageGone_IsRefusedForThePackage()
+    public async Task Create_RepeatedAfterTheWebsiteIsListed_IsAlreadyApplied()
+    {
+        Harness.Panel.ListingsBeforeANewWebsiteAppears = 1;
+
+        var first = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+        var stillPending = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+        var listed = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Pending, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Pending, stillPending.Outcome);
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, listed.Outcome);
+        Assert.Equal(first.ProvisioningRef, listed.ProvisioningRef);
+        Assert.Equal(ProviderHarness.SampleDomain, listed.ExistingDomain);
+        Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
+    }
+
+    /// <summary>
+    /// A reseller create is refused before any request: the plugin never makes a user account in its place.
+    /// </summary>
+    [Fact]
+    public async Task Create_ResellerLevel_RefusedWithoutARequest()
+    {
+        var context = ProviderHarness.Create() with { Level = PanelAccountLevel.Reseller };
+
+        await AssertRefusedBeforeAnyRequestAsync(context, PanelRefusalReason.Other);
+    }
+
+    /// <summary>A create at the user level behaves as one without a level.</summary>
+    [Fact]
+    public async Task Create_UserLevel_Creates()
+    {
+        var context = ProviderHarness.Create() with { Level = PanelAccountLevel.User };
+
+        var result = await Harness.Provider.CreateAccountAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Pending, result.Outcome);
+        Assert.Equal(1, Harness.Panel.CountOf("createWebsite"));
+    }
+
+    /// <summary>
+    /// A create whose background job is running stays pending when the package has left the list since: the package is
+    /// not looked at and no second create is sent.
+    /// </summary>
+    [Fact]
+    public async Task Create_UserWithoutItsWebsiteAndThePackageGone_IsStillPending()
     {
         Harness.Panel.AddUser(ProviderHarness.SampleUsername);
         Harness.Panel.Packages.Remove("starter");
 
         var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
+        Assert.Equal(PanelOperationOutcome.Pending, result.Outcome);
         Assert.Equal(0, Harness.Panel.CountOf("createWebsite"));
+        Assert.Equal(0, Harness.Panel.CountOf("listPackage"));
     }
 
     /// <summary>A domain that is hosted under another user is refused for the domain, and nothing is created.</summary>

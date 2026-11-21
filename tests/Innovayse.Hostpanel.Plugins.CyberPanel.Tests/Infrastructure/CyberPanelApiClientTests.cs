@@ -231,7 +231,7 @@ public sealed class CyberPanelApiClientTests
 
         var result = await Client().ListWebsitesAsync(CancellationToken.None);
 
-        Assert.Null(result.Refusal);
+        Assert.Equal(CyberPanelOutcome.Accepted, result.Outcome);
         Assert.Equal(
             new[]
             {
@@ -265,7 +265,7 @@ public sealed class CyberPanelApiClientTests
     {
         var result = await Client().ListPackagesAsync(CancellationToken.None);
 
-        Assert.Null(result.Refusal);
+        Assert.Equal(CyberPanelOutcome.Accepted, result.Outcome);
         Assert.Equal(new[] { "starter", "business" }, result.Value.ToArray());
     }
 
@@ -324,7 +324,7 @@ public sealed class CyberPanelApiClientTests
             NewSite(),
             CancellationToken.None);
 
-        Assert.Null(result.Refusal);
+        Assert.Equal(CyberPanelOutcome.Accepted, result.Outcome);
         var body = Assert.Single(_panel.Requests).Body;
         Assert.Equal("acme01", body["websiteOwner"]);
         Assert.Equal(ProviderHarness.SamplePassword, body["ownerPassword"]);
@@ -432,16 +432,39 @@ public sealed class CyberPanelApiClientTests
         await FailsAsync(CyberPanelFailureKind.AccessDenied, VerifyCall);
     }
 
-    /// <summary>A deletion the panel reports as still running is an unknown outcome.</summary>
+    /// <summary>A website deletion the panel reports as still running is a running result, not a failure.</summary>
     [Fact]
-    public async Task DeleteWebsite_StillRunning_IsStillRunning()
+    public async Task DeleteWebsite_StillRunning_IsRunning()
     {
         _panel.AddAccount("acme01");
-        _panel.WebsiteDeletionIsPending = true;
+        _panel.PendingWebsiteDeletionAnswers = 1;
+
+        var result = await Client().DeleteWebsiteAsync("example.test", CancellationToken.None);
+
+        Assert.Equal(CyberPanelOutcome.Running, result.Outcome);
+        Assert.NotNull(_panel.FindSite("example.test"));
+    }
+
+    /// <summary>A command that is not known to run in the background, answered as running, is an unknown outcome.</summary>
+    [Fact]
+    public async Task NonDeletionCommand_StillRunning_IsStillRunning()
+    {
+        _panel.ForcedBody = """{"changePackage":2,"error_message":"working"}""";
 
         await FailsAsync(
             CyberPanelFailureKind.StillRunning,
-            () => Client().DeleteWebsiteAsync("example.test", CancellationToken.None));
+            () => Client().ChangePackageAsync("example.test", "business", CancellationToken.None));
+    }
+
+    /// <summary>A user deletion answered as running is an unknown outcome, because only website deletions are known to run.</summary>
+    [Fact]
+    public async Task DeleteUser_StillRunning_IsStillRunning()
+    {
+        _panel.ForcedBody = """{"status":1,"deleteStatus":2,"error_message":"None"}""";
+
+        await FailsAsync(
+            CyberPanelFailureKind.StillRunning,
+            () => Client().DeleteUserAsync("acme01", CancellationToken.None));
     }
 
     /// <summary>A server error is an unexpected status.</summary>
@@ -710,6 +733,6 @@ public sealed class CyberPanelApiClientTests
 
         var result = await Client().ListPackagesAsync(CancellationToken.None);
 
-        Assert.Null(result.Refusal);
+        Assert.Equal(CyberPanelOutcome.Accepted, result.Outcome);
     }
 }

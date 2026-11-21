@@ -6,6 +6,32 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- Login details: the plugin implements `IProvisioningPanelLoginPlugin`, so the host can show a client how to sign in.
+  CyberPanel has no sign in link, so the details carry the user name of the account, its domain, the server address and
+  the panel's own page (the panel root on the saved port, 8090 by default). The password is never given, because the
+  panel never reveals it. An administrator is refused and an account the panel does not hold is not found. Single sign on
+  stays not supported.
+- Package listing: the plugin implements `IProvisioningPanelPackagesPlugin`, so the admin can pick a package from the
+  server. The panel's package list carries names only, so every limit is left empty.
+- A create that asks for a reseller account is refused before any request, because no verified panel call creates a
+  reseller and a plain user account would give the customer less than the service sold.
+- The manifest lists the capabilities `provisioningPanelLogin` and `provisioningPanelPackages`.
+
+### Changed
+
+- A create answers pending instead of succeeded once the panel accepted it, because the panel finishes the website in the
+  background and its API reports no job. The repeat answers pending until the website is listed, then already applied,
+  and it does not send the create again while the owner exists without its website, so two background jobs never run at
+  once. The create is sent only when there is no owner. A pending answer carries no panel address, which the login details
+  give instead.
+- A terminate answers pending while the panel reports that it is still deleting the website, instead of throwing, and the
+  repeat removes the owner once the website is gone. Other commands, and the deletion of the owner, still throw when the
+  panel reports a running job, because only the website deletion is known to do so.
+
 ## [1.2.0] - 2026-11-21
 
 ### Changed

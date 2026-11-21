@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
 
@@ -23,9 +24,9 @@ internal sealed class CyberPanelWebsiteSuspension
         CancellationToken ct)
     {
         var found = await CyberPanelAccountReader.ReadAsync(api, reference, ct);
-        if (found.Refusal is { } listing)
+        if (found.Outcome == CyberPanelOutcome.Refused)
         {
-            return PanelActionResult.Refused(listing);
+            return PanelActionResult.Refused(found.Refusal);
         }
 
         if (CyberPanelAccountReader.Unfit(found.Value) is { } unfit)
@@ -34,14 +35,14 @@ internal sealed class CyberPanelWebsiteSuspension
         }
 
         var changed = await api.SetWebsiteSuspendedAsync(reference.Domain, suspended, ct);
-        if (changed.Refusal is not { } refusal)
+        if (changed.Outcome != CyberPanelOutcome.Refused)
         {
             return PanelActionResult.Done();
         }
 
         // The panel has no way to read the state back, so a refusal is final unless the website has vanished meanwhile.
         return await CyberPanelAccountReader.WebsiteStillExistsAsync(api, reference.Domain, ct)
-            ? PanelActionResult.Refused(refusal)
+            ? PanelActionResult.Refused(changed.Refusal)
             : PanelActionResult.NotFound();
     }
 }

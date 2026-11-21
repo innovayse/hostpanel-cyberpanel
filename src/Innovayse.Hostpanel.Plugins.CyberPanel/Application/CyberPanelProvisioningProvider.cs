@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Infrastructure;
@@ -12,7 +13,8 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 
 /// <summary>
-/// The CyberPanel control panel as a Hostpanel provisioning plugin (<see cref="IProvisioningPanelPlugin"/>). One
+/// The CyberPanel control panel as a Hostpanel provisioning plugin (<see cref="IProvisioningPanelPlugin"/>, with the
+/// optional <see cref="IProvisioningPanelLoginPlugin"/> and <see cref="IProvisioningPanelPackagesPlugin"/>). One
 /// instance serves every CyberPanel server: each call carries its server, and the plugin keeps no state between calls.
 /// An account is a CyberPanel user with one website; its provisioning reference is <see cref="CyberPanelAccountRef"/>,
 /// the user name and the domain, because CyberPanel keys some commands by the one and some by the other.
@@ -25,7 +27,8 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 /// for all of them, because CyberPanel lists no owner for a website and a domain alone could belong to another
 /// customer. That makes every operation safe to repeat. CyberPanel can neither report whether a website is suspended,
 /// nor list the owner of a website, nor give usage figures or a sign in link through its API, so suspend answers the
-/// same on a repeat, and usage, single sign on and the account listing are answered as not supported.
+/// same on a repeat, and usage, single sign on and the account listing are answered as not supported. A create and a
+/// website deletion are finished by the panel in the background and answer pending until the repeat finds them done.
 /// </para>
 /// <para>
 /// This class is the entry point: it builds the client of a server and hands each operation to the class that owns it,
@@ -33,7 +36,10 @@ namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 /// not understand is thrown, so the host retries. The panel's sentences are never returned or logged.
 /// </para>
 /// </remarks>
-public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
+public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase,
+    IProvisioningPanelPlugin,
+    IProvisioningPanelLoginPlugin,
+    IProvisioningPanelPackagesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "cyberpanel";
@@ -61,6 +67,12 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
 
     /// <summary>Tests the connection to a server.</summary>
     private readonly CyberPanelConnectionTest _connectionTest;
+
+    /// <summary>Tells how the client of an account signs in.</summary>
+    private readonly CyberPanelLoginDetails _loginDetails;
+
+    /// <summary>Lists the packages of a server.</summary>
+    private readonly CyberPanelPackageListing _packageListing;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">The configuration the host composed for this plugin; no server data in it.</param>
@@ -94,6 +106,8 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
         _passwordChange = new CyberPanelPasswordChange();
         _suspension = new CyberPanelWebsiteSuspension();
         _connectionTest = new CyberPanelConnectionTest(logger);
+        _loginDetails = new CyberPanelLoginDetails();
+        _packageListing = new CyberPanelPackageListing();
     }
 
     /// <inheritdoc/>
@@ -194,11 +208,40 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase, I
     /// <inheritdoc/>
     /// <remarks>
     /// CyberPanel's only login call needs the account's own password and answers with a session, not a link, so no sign
-    /// in link can be issued.
+    /// in link can be issued, and there is no deep link for <see cref="PanelSsoContext.TargetPath"/>. The client signs in
+    /// on the panel's page, which <see cref="GetLoginDetailsAsync"/> describes.
     /// </remarks>
     public Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {
         return Task.FromResult(PanelSsoResult.NotSupported());
+    }
+
+    /// <inheritdoc/>
+    public async Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        if (CyberPanelAccountRef.TryParse(context.Service.ProvisioningRef) is not { } reference)
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+        }
+
+        using var api = ApiFor(context.Server);
+        return api is null
+            ? ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(PanelRefusalReason.Other)
+            : await _loginDetails.RunAsync(api, context.Server, reference, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>CyberPanel's package list carries names only, so every limit of a package is left empty.</remarks>
+    public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context,
+        CancellationToken ct)
+    {
+        using var api = ApiFor(context.Server);
+        return api is null
+            ? ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(PanelRefusalReason.Other)
+            : await _packageListing.RunAsync(api, ct);
     }
 
     /// <inheritdoc/>

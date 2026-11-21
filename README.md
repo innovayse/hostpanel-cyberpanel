@@ -5,9 +5,10 @@
 
 A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) that runs hosting accounts on a CyberPanel
 (OpenLiteSpeed) server. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library that
-references only the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
+references only the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`, with the optional login details and package listing.
 
-- Plugin id: `cyberpanel`, type `Provisioning`, capability `provisioningPanel`, server module `cyberpanel`, manifest version 2.
+- Plugin id: `cyberpanel`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and
+  `provisioningPanelPackages`, server module `cyberpanel`, manifest version 2.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Host: Hostpanel 0.8.0 or later, the first release that ships Hostpanel.Sdk 3.11.0, whose `PanelServerAddress` the plugin calls.
 - Target: `net8.0`.
@@ -24,13 +25,15 @@ digits, starting with a letter, 32 at most. A reference that does not have this 
 
 | Host operation | CyberPanel API command | Notes |
 |---|---|---|
-| Create account | `createWebsite` | The user name, password, domain, package and the client's e-mail address are checked first. The plugin reads the website list (`fetchAccountsFromRemoteServer`) and the user (`getUserInfo`) before it creates: an account that exists is `AlreadyApplied` with its domain, before the package is looked at; a domain hosted without a user of this name is refused as `DomainInvalid`; a user without its website (a create that stopped half way) is completed; a user that is an administrator is refused as `UsernameInvalid`. The package must be in `listPackage`. The panel finishes the website in the background (see "Background creation"). A client without a usable e-mail address is refused as `Other`: the address goes to the certificate authority and the plugin does not invent one. |
+| Create account | `createWebsite` | The user name, password, domain, package and the client's e-mail address are checked first. The plugin reads the website list (`fetchAccountsFromRemoteServer`) and the user (`getUserInfo`) before it creates: an account that exists is `AlreadyApplied` with its domain, before the package is looked at; a domain hosted without a user of this name is refused as `DomainInvalid`; a user without its website (the background job of an earlier create is still running) is answered `Pending` and `createWebsite` is not sent again; a user that is an administrator is refused as `UsernameInvalid`. The package must be in `listPackage`. The panel finishes the website in the background, so an accepted create is `Pending` and the repeat stays `Pending` until the website is listed, then `AlreadyApplied` (see "Background creation"). A create for a reseller account is refused as `Other` before any request. A client without a usable e-mail address is refused as `Other`: the address goes to the certificate authority and the plugin does not invent one. |
 | Suspend, unsuspend | `submitWebsiteStatus` | The command states the wanted state (`Suspend`, `Un-Suspend`), so a repeat is harmless. It acts only on an account whose user exists and is not an administrator and whose website is listed (see "Which website an operation may touch"); otherwise it is `NotFound`, and an administrator is refused as `Other`. |
-| Terminate | `deleteWebsite`, `submitUserDeletion` | The website is deleted, then its owner. An account whose user does not exist is `AlreadyApplied` and no website is deleted, even when the domain is listed. A refusal over something that is still there is `Refused`. A user that is an administrator is never deleted. |
+| Terminate | `deleteWebsite`, `submitUserDeletion` | The website is deleted, then its owner. While the panel reports that it is still deleting the website the answer is `Pending`, and the repeat removes the owner once the website is gone. An account whose user does not exist is `AlreadyApplied` and no website is deleted, even when the domain is listed. A refusal over something that is still there is `Refused`. A user that is an administrator is never deleted. |
 | Change package | `changePackageAPI` | Acts only on an account whose user exists and is not an administrator and whose website is listed; otherwise `NotFound` (an administrator is refused as `Other`). A website already on the package is `AlreadyApplied`, before the package list is read. Otherwise the package must be in `listPackage`. |
 | Change password | `changeUserPassAPI` | Sets the password of the owner. A user that does not exist is `NotFound`; a user that is an administrator is refused as `Other`. |
 | Test connection | `verifyConn`, `cyberPanelVersion`, `fetchAccountsFromRemoteServer` | Answers for every failure instead of throwing, decided by the kind of the failure: credentials the panel did not accept are `AuthenticationFailed`, any other failure of the call (no connection, a timeout, an answer from another host, a status or a body that is not the panel's API) is `Unreachable`. A cancellation the host asked for is not an answer and passes through. The count is the number of websites. The version is the release and the build `cyberPanelVersion` reports, joined with a dot (for example `2.3.5`); a panel that does not give one is still connected and reports no version, while credentials it rejects on that call fail the test like on any other. |
-| Single sign on | none | `NotSupported`. |
+| Login details | `fetchAccountsFromRemoteServer`, `getUserInfo` | Reads the account like the other operations (an administrator is refused as `Other`, a missing or foreign account is `NotFound`). The details are the user name of the account, its domain, the address of the server and the panel's own page, the panel root on the saved port (`https://host:8090/` by default). The password is never given, because the panel never reveals it. |
+| Package listing | `listPackage` | The package names the panel lists, each once, with every limit empty, because the list carries names only. A refusal is answered with its reason. |
+| Single sign on | none | `NotSupported`. There is no link to issue and no deep link for a target path; the client signs in with the login details. |
 | Usage | none | `NotSupported`. |
 | List accounts | none | `NotSupported`. |
 
@@ -41,7 +44,7 @@ client it asked for when the operation ends. An answer is read with a limit of 1
 
 Outcomes follow the SDK contract. A refusal is answered only when the panel's sentence is one of the sentences that CyberPanel's own
 source writes (`CyberPanelRefusals`), after the values the caller sent are removed from it. Anything else the panel says, a server
-error, a page that is not its API and a command that is still running throws, so the host retries. Credentials the panel does not
+error, a page that is not its API and a command that reports a running job but is not known to run in the background throws, so the host retries. Credentials the panel does not
 accept also throw (and are an `AuthenticationFailed` for the connection test): they say nothing about the account. The panel's
 sentences are never returned or logged.
 
@@ -52,8 +55,8 @@ Every call that leaves the outcome unknown throws one exception type, `CyberPane
 because its text can name the address), `TimedOut` (the headers or the body did not arrive in time; a wait that nobody cancelled
 is a timeout, not a cancellation), `UnexpectedHost` (the answer did not come from the scheme, host and port of the server record,
 as after a redirect; checked before the status and before the body is read), `ResponseTooLarge`, `CredentialsRejected`,
-`AccessDenied`, `UnexpectedStatus` (a server error), `MalformedAnswer`, `UnrecognisedRefusal` and `StillRunning` (a deletion the
-panel started and has not finished). The message names the command and the HTTP status and nothing else. The connection test maps
+`AccessDenied`, `UnexpectedStatus` (a server error), `MalformedAnswer`, `UnrecognisedRefusal` and `StillRunning` (a command that is not
+known to run in the background answered that it is still running). The message names the command and the HTTP status and nothing else. The connection test maps
 the kind, and only the kind, to its answer.
 
 ### HTTP 401 and HTTP 403
@@ -92,21 +95,24 @@ customer, so the host must never give one user name to two customers.
 - **State of a website.** There is no call that reads whether a website is suspended (the routes of `api/urls.py` hold no status
   read, and no `fetchAccountStatus`), so suspend and unsuspend answer `Succeeded` on every call, never `AlreadyApplied`.
 - **Usage.** No call reports disk or traffic.
+- **Website deletion state.** `deleteWebsite` answers `websiteDeleteStatus` 2 with the state `pending` while the deletion is
+  running, which the plugin answers as `Pending`. The user deletion answers 0 or 1 only, so a 2 from any other command is an
+  unknown outcome and throws.
 - **Single sign on.** The only login call (`loginAPI`) takes the account's own password and answers with a session cookie and a
   redirect, not with a link.
 - **Listing accounts.** The website list gives the domain, the package and the contact address of each website, but not its
   owner and not its state, so a listed website cannot be given the reference this plugin hands out.
 - **Background creation.** `createWebsite` creates the owner at once and starts the website in the background; it answers with a
   status file path (`tempStatusPath`) that only the panel's web interface can read, with a browser session. No API command with the
-  API user's credentials reports whether the work is running, finished or failed. `Succeeded` for a create therefore means the
-  panel took the work, and the plugin cannot tell a create that has not registered its website yet from one that stopped. A repeat
-  of the create in that window (the owner exists, the website is not listed) sends `createWebsite` again. That is safe for the
-  data: the panel's worker stops with "This website already exists" when the website row is there, and with "Virtual Host
-  Directory already exists" once it has made the directory, so the second job writes nothing. What a repeat cannot rule out is the
-  first moments of the first job, before the directory exists, when both jobs may run until one of them stops. The plugin does
-  not wait or poll, because nothing it could ask would answer; the spacing of the host's retries is what keeps the window
-  closed, so a retry after a lost answer should be spaced by minutes, not by seconds. A create that really stopped is completed
-  by the next attempt.
+  API user's credentials reports whether the work is running, finished or failed. A create is therefore answered `Pending` once the
+  panel took the work, and the plugin cannot tell a create that has not registered its website yet from one that stopped, so a
+  create the panel could not finish stays `Pending` until the host stops repeating it (the host's limit and spacing for a pending
+  create decide how long that takes). The repeat reads the website list: the website listed is `AlreadyApplied`. When the owner
+  exists and the website is not listed yet, the first job is taken to be still running and the repeat answers `Pending` again
+  without sending `createWebsite`, so two background jobs never run at once. `createWebsite` is sent only when there is no
+  trace of an earlier attempt, that is, no owner. The plugin does not wait or poll, because nothing it could ask would answer.
+  A create that really stopped after it made the owner is therefore not completed by the plugin: an operator removes the
+  owner on the panel, and the next attempt creates the account again.
 
 ## Credentials
 
@@ -141,28 +147,27 @@ against a live CyberPanel. Check these on a test server before the first release
   HTTP 400 for input it refuses) and as HTTP 200 with the sentence `Could not authorize access to API.` for the other commands;
   `Missing API username.` and `Two-factor authentication required.` are read the same way, and an HTTP 403 is never the panel's
   own answer for a credential (see "HTTP 401 and HTTP 403").
-- A repeated `createWebsite` for a domain whose first job is still running is stopped by the panel's worker ("This website
-  already exists" or "Virtual Host Directory already exists") without writing anything.
 - The sentences in `CyberPanelRefusals`, which are English sentences of CyberPanel's source and may differ between versions.
 - The domain rule (`CyberPanelDomains`) and the address rule (`CyberPanelEmails`) are stricter than what the panel documents: they
   follow what the panel's source passes to a command line, and refuse the rest before any request.
 - `submitWebsiteStatus` accepts `Suspend` and `Un-Suspend` in `state`.
+- `deleteWebsite` answers `websiteDeleteStatus` 2 while the deletion is running (checked in `websiteFunctions/website.py`).
+- The root of the panel on its port is the sign in page of a user account, so the client can sign in there with the user name
+  of the account.
+- `listPackage` answers names only. If it carries the limits of a package, the listing can report them.
 
 ## Gaps in the host
 
-The plugin is built to the SDK contract. Checked again on 2026-11-12 against the Hostpanel checkout at commit
-`be3a90eb`, the host still cannot run it:
+The plugin is built to the SDK contract. The host knows every capability name since Hostpanel.Sdk 3.11.0 and registers the
+`IPanelTransport` the plugin needs. The one gap left is that the host does not call the panel plugin interfaces yet
+(hostpanel issue 1353), so the plugin is exercised only by its tests, which use a fake panel behind a fake transport.
 
-- `PluginActivator.CapabilityContracts` names only `storedCredentials` and `endpoints`, so a plugin that lists `provisioningPanel`
-  is left out as `CapabilityNotImplemented`.
-- No class in the host implements `IPanelTransport`, and none is registered, so the plugin's constructor cannot be satisfied.
-- `ProvisioningProviderFactory` and `ServerConnectionTester` still build the built-in panel providers only and do not look for
-  plugin panels, `ServerModule` is a fixed enum with no CyberPanel value, and the manifest's `serverModules` ids are read by no
-  host code.
-- `PanelServerConnection` carries a password member since SDK 3.9.0, but a host fills it only from a release that reads it, so
-  this plugin still reads the API user's password from the API token field, as every server saved so far has it there.
+A create answered `Pending` carries no control panel address. The host gets the address from the login details, which it
+asks for only once it calls the panel plugin interfaces (#1353), so until then a `Pending` create returns no control panel
+URL.
 
-Until the host closes these, the plugin is exercised only by its tests, which use a fake panel behind a fake transport.
+`PanelServerConnection` carries a password member, but this plugin reads the API user's password from the API token field, as every
+server saved so far has it there. Revisit this once the host fills the password member for a plugin server.
 
 ## Development
 

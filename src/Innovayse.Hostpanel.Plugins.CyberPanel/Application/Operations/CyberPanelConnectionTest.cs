@@ -36,7 +36,7 @@ internal sealed class CyberPanelConnectionTest
             await api.VerifyConnectionAsync(ct);
             var version = await api.ReadVersionAsync(ct);
             var websites = await api.ListWebsitesAsync(ct);
-            if (websites.Refusal is not { } refusal)
+            if (websites.Outcome != CyberPanelOutcome.Refused)
             {
                 return PanelConnectionTestResult.Connected(version, websites.Value.Count);
             }
@@ -44,7 +44,7 @@ internal sealed class CyberPanelConnectionTest
             // Credentials the panel will not let list websites are an authentication failure; any other refusal means
             // the panel did not answer as a CyberPanel API does.
             return PanelConnectionTestResult.Failed(
-                refusal == PanelRefusalReason.AccessDenied
+                websites.Refusal == PanelRefusalReason.AccessDenied
                     ? PanelConnectionOutcome.AuthenticationFailed
                     : PanelConnectionOutcome.Unreachable);
         }

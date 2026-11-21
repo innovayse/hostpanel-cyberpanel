@@ -117,9 +117,9 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
             CyberPanelFields.LoginUser,
             CyberPanelFields.LoginPassword);
         var executed = await ExecuteAsync(call, ct);
-        if (executed.Refusal is { } refusal)
+        if (executed.Outcome == CyberPanelOutcome.Refused)
         {
-            return CyberPanelResult<IReadOnlyList<CyberPanelWebsite>>.Refuse(refusal);
+            return CyberPanelResult<IReadOnlyList<CyberPanelWebsite>>.Refuse(executed.Refusal);
         }
 
         var status = executed.Value.HttpStatus;
@@ -223,7 +223,8 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
                 CyberPanelCommands.DeleteWebsite,
                 CyberPanelFields.WebsiteDeleteStatus,
                 [Pair(CyberPanelFields.DomainName, domain)],
-                [domain]),
+                [domain],
+                ReportsRunningJob: true),
             ct);
     }
 
@@ -285,24 +286,38 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     /// <summary>Sends a command that returns nothing; the answer becomes accepted or a classified refusal.</summary>
     /// <param name="call">The command.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the reason the panel refused.</returns>
+    /// <returns>Accepted, running, or the reason the panel refused.</returns>
     private async Task<CyberPanelResult> CommandAsync(CyberPanelCall call, CancellationToken ct)
     {
         var executed = await ExecuteAsync(call, ct);
-        return executed.Refusal is { } refusal ? CyberPanelResult.Refuse(refusal) : CyberPanelResult.Accept();
+        if (executed.Outcome == CyberPanelOutcome.Running)
+        {
+            return CyberPanelResult.Run();
+        }
+
+        return executed.Outcome == CyberPanelOutcome.Refused
+            ? CyberPanelResult.Refuse(executed.Refusal)
+            : CyberPanelResult.Accept();
     }
 
     /// <summary>Sends a command and tells whether the panel carried it out.</summary>
     /// <param name="call">The command.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The answer when its status member says the command was carried out, otherwise the classified refusal.
+    /// The answer when its status member says the command was carried out, a running report when the command is one the
+    /// panel works on in the background and says so, otherwise the classified refusal.
     /// </returns>
     private async Task<CyberPanelResult<CyberPanelReplyWire>> ExecuteAsync(CyberPanelCall call, CancellationToken ct)
     {
         var reply = await _channel.SendAsync(call, ct);
-        return reply.Number(call.StatusField) == CyberPanelFields.Done
-            ? CyberPanelResult<CyberPanelReplyWire>.Ok(reply)
+        var status = reply.Number(call.StatusField);
+        if (status == CyberPanelFields.Done)
+        {
+            return CyberPanelResult<CyberPanelReplyWire>.Ok(reply);
+        }
+
+        return call.ReportsRunningJob && status == CyberPanelFields.Pending
+            ? CyberPanelResult<CyberPanelReplyWire>.Run()
             : CyberPanelResult<CyberPanelReplyWire>.Refuse(Reject(call, reply));
     }
 
@@ -318,7 +333,8 @@ internal sealed class CyberPanelApiClient : ICyberPanelApi, IDisposable
     {
         ThrowIfCredentialsRejected(call, reply);
 
-        // A deletion that was started and is still running has neither failed nor finished, so the outcome is unknown.
+        // A command that is not known to report a running job, answered as if it were, has neither failed nor finished, so
+        // the outcome is unknown.
         if (reply.Number(call.StatusField) == CyberPanelFields.Pending)
         {
             throw new CyberPanelApiException(

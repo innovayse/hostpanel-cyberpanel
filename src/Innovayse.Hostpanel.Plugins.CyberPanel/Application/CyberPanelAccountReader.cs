@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application;
 
@@ -23,9 +24,9 @@ internal static class CyberPanelAccountReader
         CancellationToken ct)
     {
         var websites = await api.ListWebsitesAsync(ct);
-        if (websites.Refusal is { } refusal)
+        if (websites.Outcome == CyberPanelOutcome.Refused)
         {
-            return CyberPanelResult<CyberPanelAccountState>.Refuse(refusal);
+            return CyberPanelResult<CyberPanelAccountState>.Refuse(websites.Refusal);
         }
 
         var user = await api.FindUserAsync(reference.Username, ct);
@@ -72,6 +73,6 @@ internal static class CyberPanelAccountReader
     public static async Task<bool> WebsiteStillExistsAsync(ICyberPanelApi api, string domain, CancellationToken ct)
     {
         var websites = await api.ListWebsitesAsync(ct);
-        return websites.Refusal is not null || FindWebsite(websites.Value, domain) is not null;
+        return websites.Outcome == CyberPanelOutcome.Refused || FindWebsite(websites.Value, domain) is not null;
     }
 }

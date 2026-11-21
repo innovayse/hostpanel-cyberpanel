@@ -117,10 +117,10 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
     public bool HeaderTimeout { get; set; }
 
     /// <summary>
-    /// Gets or sets a value that makes a create add the owner but never the website, as when the background work
-    /// failed.
+    /// Gets or sets how many website lists the panel answers without a website a create added, as when the background
+    /// work has not registered it yet; <see cref="int.MaxValue"/> stands for a background job that never finishes.
     /// </summary>
-    public bool CreateLeavesTheWebsiteOut { get; set; }
+    public int ListingsBeforeANewWebsiteAppears { get; set; }
 
     /// <summary>
     /// Gets or sets a value that makes the deletion of a website remove its owner too, as the panel does for a last
@@ -129,10 +129,10 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
     public bool WebsiteDeletionRemovesTheOwner { get; set; }
 
     /// <summary>
-    /// Gets or sets a value that makes the deletion of a website answer that it is still running, and change nothing
-    /// yet.
+    /// Gets or sets how many deletions of a website are answered as still running, changing nothing; the next one
+    /// completes.
     /// </summary>
-    public bool WebsiteDeletionIsPending { get; set; }
+    public int PendingWebsiteDeletionAnswers { get; set; }
 
     /// <summary>
     /// Gets or sets an action run with the command name when a request arrives, before it is answered; a test uses it
@@ -407,7 +407,13 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
     /// <returns>The answer.</returns>
     private HttpResponseMessage ListWebsites()
     {
-        var entries = _sites.Select(
+        var visible = _sites.Where(site => site.ListingsBeforeVisible == 0).ToList();
+        foreach (var hidden in _sites.Where(site => site.ListingsBeforeVisible > 0))
+        {
+            hidden.ListingsBeforeVisible--;
+        }
+
+        var entries = visible.Select(
             site => new Dictionary<string, string>
             {
                 ["website"] = site.Domain,
@@ -449,9 +455,16 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
     {
         var owner = body["websiteOwner"];
         _users.TryAdd(owner, new FakeUser { Password = body["ownerPassword"] });
-        if (!CreateLeavesTheWebsiteOut && FindSite(body["domainName"]) is null)
+        if (FindSite(body["domainName"]) is null)
         {
-            _sites.Add(new FakeSite { Domain = body["domainName"], Owner = owner, Package = body["packageName"] });
+            _sites.Add(
+                new FakeSite
+                {
+                    Domain = body["domainName"],
+                    Owner = owner,
+                    Package = body["packageName"],
+                    ListingsBeforeVisible = ListingsBeforeANewWebsiteAppears,
+                });
         }
 
         return Json(
@@ -490,8 +503,9 @@ internal sealed class FakeCyberPanel : HttpMessageHandler
             return Json(HttpStatusCode.OK, Failure("deleteWebsite", "Websites matching query does not exist."));
         }
 
-        if (WebsiteDeletionIsPending)
+        if (PendingWebsiteDeletionAnswers > 0)
         {
+            PendingWebsiteDeletionAnswers--;
             return Json(
                 HttpStatusCode.OK,
                 new()

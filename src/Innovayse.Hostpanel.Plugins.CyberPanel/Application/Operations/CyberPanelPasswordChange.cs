@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CyberPanel.Domain;
+using Innovayse.Hostpanel.Plugins.CyberPanel.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.CyberPanel.Application.Operations;
 
@@ -33,6 +34,8 @@ internal sealed class CyberPanelPasswordChange
         }
 
         var changed = await api.ChangePasswordAsync(reference.Username, newPassword, ct);
-        return changed.Refusal is { } refusal ? PanelActionResult.Refused(refusal) : PanelActionResult.Done();
+        return changed.Outcome == CyberPanelOutcome.Refused
+            ? PanelActionResult.Refused(changed.Refusal)
+            : PanelActionResult.Done();
     }
 }
