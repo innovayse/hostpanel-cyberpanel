@@ -10,7 +10,7 @@ references only the published `Hostpanel.Sdk` package and implements `IProvision
 - Plugin id: `cyberpanel`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and
   `provisioningPanelPackages`, server module `cyberpanel`, manifest version 2.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
-- Host: Hostpanel 0.8.0 or later, the first release that ships Hostpanel.Sdk 3.11.0, whose `PanelServerAddress` the plugin calls.
+- Host: Hostpanel 0.9.0 or later, the first release that ships Hostpanel.Sdk 3.11.0, whose `PanelServerAddress` the plugin calls.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
