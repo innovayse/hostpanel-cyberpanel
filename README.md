@@ -35,7 +35,7 @@ digits, starting with a letter, 32 at most. A reference that does not have this 
 | Package listing | `listPackage` | The package names the panel lists, each once, with every limit empty, because the list carries names only. A refusal is answered with its reason. |
 | Single sign on | none | `NotSupported`. There is no link to issue and no deep link for a target path; the client signs in with the login details. |
 | Usage | none | `NotSupported`. |
-| List accounts | none | `NotSupported`. |
+| List accounts | none | `NotSupported`. The only listing in the panel's remote API (`fetchAccountsFromRemoteServer`, `api/views.py`) returns `website`, `php`, `package` and `email` per site and no owner, so a listed site cannot be matched to the `user@domain` reference this plugin hands out at create (the user name is chosen by the host and is not derivable from the site). `getUserInfo` is keyed by user name and lists nothing. The listing that does carry the owner (`fetchWebsitesList`) is a browser endpoint behind a login session and CSRF token, not part of the API, so the plugin does not call it. |
 
 Every command is a POST of a JSON body to `/api/{command}`, with the API user and password in the body, so no secret is ever in an
 address. All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`, and it disposes the

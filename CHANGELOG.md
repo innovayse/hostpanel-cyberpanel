@@ -6,6 +6,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- List accounts: the README now states why it stays not supported (the panel's remote API lists sites without their owner).
+
 ## [1.3.0] - 2026-11-21
 
 ### Added
