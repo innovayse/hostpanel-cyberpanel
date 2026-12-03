@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
+### Changed
+
+- Built on Hostpanel.Sdk 3.19.0; `minHostVersion` is now 0.12.0, and `plugin.json` names the SDK in `sdkPackageVersion`.
+- Docs: the account listing stays `NotSupported`; the README and the provider now cite CyberPanel's
+  `fetchAccountsFromRemoteServer` source, which lists no website owner, as the vendor limit behind it.
+
 ## [1.3.0] - 2026-11-21
 
 ### Added

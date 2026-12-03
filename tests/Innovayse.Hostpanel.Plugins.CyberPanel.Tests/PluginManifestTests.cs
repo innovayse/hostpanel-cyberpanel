@@ -122,12 +122,15 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The plugin builds the server address with <c>PanelServerAddress</c> and implements the login and package listing
-    /// interfaces (all SDK 3.11.0), so it needs a host of 0.9.0 or later, the first release that ships SDK 3.11.0. On an
+    /// interfaces (all SDK 3.11.0), so it needs a host that ships them. The plugin is built on SDK 3.19.0, so it asks for host 0.12.0, the first release that ships it, and names the SDK in <c>sdkPackageVersion</c>. On an
     /// older host the call fails with a missing type error.
     /// </summary>
     [Fact]
     public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
     {
-        Assert.Equal("0.9.0", Load().MinHostVersion);
+        var manifest = Load();
+
+        Assert.Equal("0.12.0", manifest.MinHostVersion);
+        Assert.Equal("3.19.0", manifest.SdkPackageVersion);
     }
 }

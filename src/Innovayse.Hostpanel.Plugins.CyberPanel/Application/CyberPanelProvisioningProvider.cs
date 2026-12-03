@@ -266,6 +266,9 @@ public sealed class CyberPanelProvisioningProvider : ProvisioningProviderBase,
     /// <remarks>
     /// CyberPanel lists its websites without their owners and without their state, so no listed website can be given
     /// the reference this plugin hands out for an account (the owner and the domain), and no honest page can be built.
+    /// The only list command, <c>fetchAccountsFromRemoteServer</c>, answers the domain, PHP version, package and contact
+    /// e-mail of each website, and the API has no command that lists users or a user's websites. The contact e-mail is
+    /// not matched to a user's e-mail: it is free text that many users may share, so a match could name the wrong owner.
     /// </remarks>
     public Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
