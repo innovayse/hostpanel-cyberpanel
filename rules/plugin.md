@@ -46,6 +46,7 @@ assemblies the host already provides and refuses.
 - `entryPoint` is the full name of the provider class and must be updated if the class moves.
 - `settings` and `locales` are added when the plugin reads a plugin setting, with texts in en, ru and hy. This plugin reads none:
   everything arrives with the server record, so it declares neither.
+- `minHostVersion` is the first host release that ships the pinned SDK, read from the SDK's `PluginSdkHostReleases` table: SDK 3.19.0 is first shipped by host 0.12.0. It is a host version, never an SDK version. `sdkPackageVersion` names the pinned package (3.19.0); the SDK build stamps it. `PluginManifestTests` pins both.
 - `version` equals `<Version>` in the project file and the release tag, without the `v`.
 
 ## What a plugin may and may not do

@@ -9,8 +9,8 @@ references only the published `Hostpanel.Sdk` package and implements `IProvision
 
 - Plugin id: `cyberpanel`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and
   `provisioningPanelPackages`, server module `cyberpanel`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
-- Host: Hostpanel 0.9.0 or later, the first release that ships Hostpanel.Sdk 3.11.0, whose `PanelServerAddress` the plugin calls.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.12.0 or later, the first release that ships Hostpanel.Sdk 3.19.0 (the SDK build stamps `sdkPackageVersion` in `plugin.json`).
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -35,7 +35,7 @@ digits, starting with a letter, 32 at most. A reference that does not have this 
 | Package listing | `listPackage` | The package names the panel lists, each once, with every limit empty, because the list carries names only. A refusal is answered with its reason. |
 | Single sign on | none | `NotSupported`. There is no link to issue and no deep link for a target path; the client signs in with the login details. |
 | Usage | none | `NotSupported`. |
-| List accounts | none | `NotSupported`. |
+| List accounts | none | `NotSupported`, a limit of CyberPanel's API. Its only website list, `fetchAccountsFromRemoteServer`, answers `website`, `php`, `package` and `email` for every website and no owner and no state ([api/views.py](https://github.com/usmannasir/cyberpanel/blob/14bd9ad34a20705a7e8fff4f8c4e6c4c05efc3d1/api/views.py#L528-L564)), and the `/api` has no command that lists users or the websites of a user. A listed website therefore cannot be given the reference the plugin hands out (owner and domain). Matching the website's contact e-mail to a user's e-mail is not done: the address is free text, many users may share it, and a wrong match would hand another customer's website to an import. |
 
 Every command is a POST of a JSON body to `/api/{command}`, with the API user and password in the body, so no secret is ever in an
 address. All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`, and it disposes the
